@@ -57,3 +57,6 @@ cargo build --release -p md-viewer-pro
 
 `.github/workflows/build.yml` が macOS / Windows / Ubuntu で
 コアテスト・リリースビルド・clippy を実行します。
+macOS ジョブは両 Rust ターゲット（x86_64 / aarch64）を追加し、
+`package_macos.sh --universal` で arm64 + x86_64 の DMG をビルドして
+artifact（`MDViewerPro-macOS-universal`）としてアップロードします。
