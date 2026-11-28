@@ -92,6 +92,12 @@
       <div id="doc-scroll" class="doc-scroll">
         <article id="doc" class="markdown-body"></article>
       </div>
+      <!-- A4 プレビューのズーム。自動フィット × ユーザー倍率。 -->
+      <div id="zoom-chip" class="zoom-chip" hidden>
+        <button id="zoom-out" type="button" data-i18n-title="preview_zoom_out" title="プレビューを縮小">−</button>
+        <button id="zoom-fit" type="button" class="zoom-val" data-i18n-title="preview_zoom_reset" title="フィットに戻す">100%</button>
+        <button id="zoom-in" type="button" data-i18n-title="preview_zoom_in" title="プレビューを拡大">＋</button>
+      </div>
     </section>
 
     <aside id="clip-panel" class="side-panel clip-panel" hidden>
@@ -147,6 +153,7 @@
           <label><span data-i18n="margin_bottom_short">下:</span><input id="pdf-m-bottom" type="number" min="0" max="60" step="1"></label>
           <label><span data-i18n="margin_left_short">左:</span><input id="pdf-m-left" type="number" min="0" max="60" step="1"></label>
         </div>
+        <p class="hint" data-i18n="pdf_margins_from_app"></p>
       </div>
       <div class="qt-group">
         <span class="group-title" data-i18n="pdf_embed_images">画像を含める</span>
@@ -216,6 +223,7 @@
           <input id="set-bold" type="checkbox">
           <span data-i18n="bold_label">テキスト太字強調</span>
         </label>
+        <p class="hint" data-i18n="bold_hint"></p>
         <label class="field inline">
           <input id="set-hardbreaks" type="checkbox">
           <span data-i18n="hard_breaks_cb">改行をそのまま改行として表示する</span>

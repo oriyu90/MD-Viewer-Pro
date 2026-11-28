@@ -10,10 +10,17 @@
   --btn: #1c1c1c;          --btn-hover: #2e2e2e;  --btn-active-bg: #4a4a4a;
   --btn-active-fg: #fff;   --select: #1a3a5c;     --code-fg: #e06c75;
   --row-even: #0d0d0d;     --sep: #2a2a2a;
-  --ui-font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
-  --doc-font: "Helvetica Neue", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  --ui-font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+             "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --doc-font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+              "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --editor-font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+                 "Hiragino Kaku Gothic ProN", "Noto Sans JP", "SF Mono", Menlo, Monaco, monospace;
   --mono: "SF Mono", ui-monospace, Menlo, Monaco, monospace;
   --doc-size: 16px;
+  /* 本文の太さ。bold-mode（設定の「テキスト太字強調」）で上書きする。
+     OFF でも strong は本文より明確に太くする（β3.0 の 700 は 600 と区別しづらかった）。 */
+  --doc-weight: 600; --doc-strong-weight: 800; --doc-heading-weight: 800;
   --hr: #393939;
 
   /* large tier (window >= 1100px): TB_H=72 FMT_H=52, tb_fs 17 / pad 16 / min 44
@@ -72,6 +79,14 @@ html, body {
   font-family: var(--ui-font); font-size: 13px;
   font-weight: 600; /* UI 全体を太く（1.5.3 の QSS は chrome を bold 固定） */
   -webkit-font-smoothing: antialiased;
+}
+
+/* 設定「テキスト太字強調」。本文・強調・見出し・エディタをさらに太くする。 */
+body.bold-mode {
+  /* 本文 800 / 強調・見出し 900。600 との差を明確にする（要求 1）。 */
+  --doc-weight: 800;
+  --doc-strong-weight: 900;
+  --doc-heading-weight: 900;
 }
 
 button, select, input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
@@ -212,7 +227,7 @@ body[data-mode="txt"] #editor-pane { flex: 0 0 40%; }
   font-family: var(--doc-font);
   font-size: var(--doc-size);
   line-height: 1.8;
-  font-weight: 600; /* 1.5.3 の bold_mode=ON 相当（_css fw=600） */
+  font-weight: var(--doc-weight); /* bold_mode ON で 700 / OFF で 600 */
   color: var(--text);
   word-wrap: break-word;
 }
@@ -233,6 +248,7 @@ body[data-page="a4"] #doc {
 .markdown-body h4, .markdown-body h5, .markdown-body h6 {
   color: var(--heading);
   line-height: 1.35;
+  font-weight: var(--doc-heading-weight);
   scroll-margin-top: 16px;
 }
 .markdown-body h1 { font-size: 1.85em; margin: 28px 0 16px; }
@@ -243,7 +259,7 @@ body[data-page="a4"] #doc {
 .markdown-body li { margin: 4px 0; overflow-wrap: break-word; }
 .markdown-body a { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
 .markdown-body a:hover { text-decoration: underline; }
-.markdown-body strong { color: inherit; font-weight: 700; }
+.markdown-body strong { color: inherit; font-weight: var(--doc-strong-weight); }
 .markdown-body ul, .markdown-body ol { padding-left: 1.7em; margin: 10px 0; }
 .markdown-body li > input[type="checkbox"] { margin-right: .45em; }
 
@@ -450,9 +466,9 @@ body[data-page="a4"] #doc {
   padding: 16px;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--mono);
+  font-family: var(--editor-font);
   font-size: calc(var(--doc-size) * 1.125); /* 18px × scale */
-  font-weight: 600;
+  font-weight: var(--doc-weight);
   line-height: 1.4;
   tab-size: 4;
   white-space: pre-wrap;
@@ -616,6 +632,32 @@ body[data-page="a4"] #doc {
 /* ── 検索バー / トースト / ドロップ ─────────────────────────────── */
 
 #preview-pane { position: relative; }
+
+/* A4 プレビューのズーム操作（v2.0.0）。プレビュー右下に浮かせる。
+   実効倍率は自動フィット × ユーザー倍率。% を押すとフィットへ戻る。 */
+.zoom-chip {
+  position: absolute; right: 14px; bottom: 12px; z-index: 18;
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px;
+  background: var(--bg2);
+  border: 1px solid var(--sep);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  user-select: none;
+}
+.zoom-chip[hidden] { display: none; }
+.zoom-chip button {
+  height: 24px; min-width: 24px;
+  padding: 0 6px;
+  border: 0; border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px; font-weight: 700;
+  line-height: 1; cursor: pointer;
+}
+.zoom-chip button:hover { background: var(--accent); color: #fff; }
+.zoom-chip .zoom-val { min-width: 52px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.zoom-chip .zoom-val:hover { color: #fff; }
 .find-bar {
   position: absolute; top: 8px; right: 16px; z-index: 20;
   display: flex; align-items: center; gap: 6px;
@@ -685,6 +727,7 @@ mark.find-hit.active { background: var(--accent); color: #fff; }
     width: auto; max-width: none; margin: 0; padding: 0;
     background: #fff !important; color: #111 !important;
     box-shadow: none !important; font-size: 11pt;
+    zoom: 1 !important;
   }
   body[data-page="a4"] #doc { width: auto; min-height: 0; padding: 0; }
   .markdown-body h1, .markdown-body h2, .markdown-body h3 { color: #111 !important; }
@@ -726,6 +769,7 @@ body.pdf-export #doc {
   color: var(--text);
   box-shadow: none;
   border: 0;
+  zoom: 1 !important;
 }
 body.pdf-export .pdf-spacer { width: 100%; }
 body.pdf-export.no-images img { display: none !important; }

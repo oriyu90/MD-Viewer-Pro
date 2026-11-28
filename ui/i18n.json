@@ -185,7 +185,15 @@
     "fmt_table_cell": "内容",
     "fmt_link_default": "リンク",
     "fmt_img_placeholder": "path/to/image.png",
-    "drop_hint": "ここにファイルをドロップ"
+    "drop_hint": "ここにファイルをドロップ",
+    "preview_zoom": "プレビュー倍率",
+    "preview_zoom_in": "プレビューを拡大",
+    "preview_zoom_out": "プレビューを縮小",
+    "preview_zoom_fit": "ページ全体に合わせる",
+    "preview_zoom_reset": "フィットに戻す",
+    "preview_zoom_value": "プレビュー: {percent}%",
+    "pdf_margins_from_app": "現在の A4 余白設定を初期値にしています。",
+    "bold_hint": "オンにすると本文・強調・見出しがさらに太くなります。"
   },
   "en": {
     "back": "Back",
@@ -373,7 +381,15 @@
     "fmt_table_cell": "Cell",
     "fmt_link_default": "Link",
     "fmt_img_placeholder": "path/to/image.png",
-    "drop_hint": "Drop a file here"
+    "drop_hint": "Drop a file here",
+    "preview_zoom": "Preview zoom",
+    "preview_zoom_in": "Zoom preview in",
+    "preview_zoom_out": "Zoom preview out",
+    "preview_zoom_fit": "Fit page",
+    "preview_zoom_reset": "Reset to fit",
+    "preview_zoom_value": "Preview: {percent}%",
+    "pdf_margins_from_app": "Uses the current A4 margin settings as defaults.",
+    "bold_hint": "Makes body text, emphasis, and headings bolder."
   },
   "de": {
     "back": "Zurück",
@@ -561,7 +577,15 @@
     "fmt_table_cell": "Zelle",
     "fmt_link_default": "Link",
     "fmt_img_placeholder": "pfad/zum/bild.png",
-    "drop_hint": "Datei hier ablegen"
+    "drop_hint": "Datei hier ablegen",
+    "preview_zoom": "Vorschau-Zoom",
+    "preview_zoom_in": "Vorschau vergrößern",
+    "preview_zoom_out": "Vorschau verkleinern",
+    "preview_zoom_fit": "Ganze Seite",
+    "preview_zoom_reset": "Auf „Ganze Seite“ zurücksetzen",
+    "preview_zoom_value": "Vorschau: {percent}%",
+    "pdf_margins_from_app": "Übernimmt die aktuellen A4-Randeinstellungen als Standardwerte.",
+    "bold_hint": "Wenn aktiviert, werden Text, Hervorhebungen und Überschriften noch fetter dargestellt."
   },
   "fr": {
     "back": "Retour",
@@ -749,7 +773,15 @@
     "fmt_table_cell": "Cellule",
     "fmt_link_default": "Lien",
     "fmt_img_placeholder": "chemin/vers/image.png",
-    "drop_hint": "Déposez un fichier ici"
+    "drop_hint": "Déposez un fichier ici",
+    "preview_zoom": "Zoom de l'aperçu",
+    "preview_zoom_in": "Agrandir l'aperçu",
+    "preview_zoom_out": "Réduire l'aperçu",
+    "preview_zoom_fit": "Page entière",
+    "preview_zoom_reset": "Revenir à la page entière",
+    "preview_zoom_value": "Aperçu : {percent}%",
+    "pdf_margins_from_app": "Utilise les marges A4 actuelles comme valeurs par défaut.",
+    "bold_hint": "Une fois activé, le corps du texte, l'emphase et les titres sont encore plus gras."
   },
   "zh": {
     "back": "返回",
@@ -937,6 +969,14 @@
     "fmt_table_cell": "内容",
     "fmt_link_default": "链接",
     "fmt_img_placeholder": "path/to/image.png",
-    "drop_hint": "将文件拖放到此处"
+    "drop_hint": "将文件拖放到此处",
+    "preview_zoom": "预览缩放",
+    "preview_zoom_in": "放大预览",
+    "preview_zoom_out": "缩小预览",
+    "preview_zoom_fit": "适应整页",
+    "preview_zoom_reset": "恢复适应整页",
+    "preview_zoom_value": "预览：{percent}%",
+    "pdf_margins_from_app": "使用当前 A4 页边距设置作为默认值。",
+    "bold_hint": "开启后，正文、强调和标题会变得更粗。"
   }
 }

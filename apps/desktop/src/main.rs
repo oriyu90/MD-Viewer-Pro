@@ -31,6 +31,16 @@ fn main() {
                 state::start_instance_listener(app.handle().clone());
             }
 
+            // 保存済みのウィンドウサイズ・位置・最大化を復元する。
+            // スクリーンショット検証では毎回同じ大きさで撮るため復元しない。
+            // （config で visible: false にしているため、どの経路でも必ず表示する）
+            if commands::screenshot_args().is_none() {
+                commands::apply_window_state(app.handle());
+            }
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+            }
+
             if let Some(shot) = commands::screenshot_args() {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
@@ -81,8 +91,19 @@ fn main() {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                let _ = commands::persist_window_state(window.app_handle());
+            match event {
+                tauri::WindowEvent::CloseRequested { .. } => {
+                    let _ = commands::persist_window_state(window.app_handle());
+                }
+                // リサイズ・移動の途中経過も 1.5 秒に 1 回まで保存する。
+                // 強制終了やクラッシュで最後の状態を失わないための保険。
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                    commands::persist_window_state_throttled(
+                        window.app_handle(),
+                        std::time::Duration::from_millis(1500),
+                    );
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -142,6 +163,13 @@ fn main() {
             tauri::RunEvent::Reopen { has_visible_windows, .. } => {
                 let _ = has_visible_windows;
                 state::activate_main_window(app_handle);
+            }
+            // Cmd+Q / アプリ終了。CloseRequested を通らない経路でも保存する。
+            tauri::RunEvent::ExitRequested { .. } => {
+                let _ = commands::persist_window_state(app_handle);
+            }
+            tauri::RunEvent::Exit => {
+                let _ = commands::persist_window_state(app_handle);
             }
             _ => {}
         }

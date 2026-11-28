@@ -5,6 +5,13 @@ const TAURI = window.__TAURI__ ?? null;
 const invoke = TAURI ? TAURI.core.invoke : mockInvoke;
 const listen = TAURI ? TAURI.event.listen : () => {};
 
+/* 余白入力（mm）の正規化。負数や小数をそのまま送ると Rust 側の
+   serde（u32）が全体の逆シリアル化に失敗し、設定が何も保存されなくなる。 */
+function clampMm(v) {
+  const n = Math.trunc(Number(v));
+  return Number.isFinite(n) ? Math.min(80, Math.max(0, n)) : 0;
+}
+
 // ブラウザで UI を確認するためのモック（Tauri 外でのみ使用）
 const MOCK_HTML = `
 <div class="front-matter"><table><tbody>
@@ -41,8 +48,10 @@ async function mockInvoke(cmd) {
   const settings = {
     version: 2, lang: "ja", theme: "dark", accent_color: "", font_family: "Helvetica Neue",
     font_size: 16, scale_idx: 2, page_mode: "free", margins: [20,20,20,20], hard_breaks: true,
-    show_toc: true, show_clip: false, bold_mode: false, recent: [], last_dir: "",
-    last_pdf_dir: "", pdf_embed_images: true, window: { width: 1280, height: 900, x: null, y: null, maximized: false },
+    show_toc: true, show_clip: false, follow_scroll: true, bold_mode: false, recent: [], last_dir: "",
+    last_pdf_dir: "", pdf_embed_images: true, pdf_orientation: "portrait",
+    pdf_margins: [20, 20, 20, 20], pdf_theme: "", preview_zoom: 1.0,
+    window: { width: 1280, height: 900, x: null, y: null, maximized: false },
     window_geometry: "",
   };
   if (cmd === "bootstrap" || cmd === "save_settings") {
@@ -128,6 +137,110 @@ function applyPalette(boot) {
   document.body.dataset.theme = boot.dark ? "dark" : "light";
 }
 
+/* v1.5.3 と同じフォールバック列。UI・本文で同じ設定フォントを共有する。 */
+const DOC_FONT_FALLBACK = [
+  '"Helvetica Neue"', "-apple-system", "BlinkMacSystemFont",
+  '"Hiragino Sans"', '"Hiragino Kaku Gothic ProN"', '"Noto Sans JP"', "sans-serif",
+];
+const DEFAULT_FONT_FAMILIES = ["Helvetica Neue", "-apple-system", "system-ui", ""];
+
+function docFontStack(family) {
+  const fam = String(family || "").replace(/["\\]/g, "").trim();
+  if (!fam || DEFAULT_FONT_FAMILIES.includes(fam)) return DOC_FONT_FALLBACK.join(", ");
+  return [`"${fam}"`, ...DOC_FONT_FALLBACK].join(", ");
+}
+
+/* エディタは等幅を保つ。選択フォントが等幅系のときだけ先頭に使う。 */
+function editorFontStack(family) {
+  const fam = String(family || "").replace(/["\\]/g, "").trim();
+  const monoish = /mono|code|courier|menlo|consolas|monaco|fixed|terminal/i.test(fam);
+  const first = monoish ? `"${fam}"` : '"SF Mono"';
+  return `${first}, ui-monospace, Menlo, Monaco, "Courier New", monospace`;
+}
+
+/* A4 の自然サイズ（96dpi）とプレビューズーム範囲。Rust 側と値を合わせる。 */
+const A4_W = 210 * 96 / 25.4; // 793.7px
+const A4_H = 297 * 96 / 25.4; // 1122.5px
+const PREVIEW_ZOOM_MIN = 0.25;
+const PREVIEW_ZOOM_MAX = 4.0;
+
+function clampPreviewZoom(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(PREVIEW_ZOOM_MAX, Math.max(PREVIEW_ZOOM_MIN, n)) : 1;
+}
+
+/* A4 全体がプレビュー枠に収まる倍率。
+   TXT編集は幅と高さの両方、それ以外は幅だけに合わせる。
+   getBoundingClientRect を使うのは clientWidth/Height がスクロールバーの
+   出現で変化し、fit 再計算と相互に影響し合う（発振）ため。 */
+function a4FitScale() {
+  const sc = $("#doc-scroll");
+  if (!sc) return 1;
+  const rect = sc.getBoundingClientRect();
+  // 幅: 上下 24px のページ余白は左右 margin が auto(0) なので 32px の息だけ引く。
+  // 高さ: zoom はページ余白（上下 24px × 2）も拡大するため、その分も引く。
+  const availW = Math.max(120, rect.width - 32);
+  const availH = Math.max(120, rect.height - 32 - 48);
+  const fitW = availW / A4_W;
+  const fit = state.mode === "txt" ? Math.min(fitW, availH / A4_H) : Math.min(1, fitW);
+  return Math.min(1, Math.max(PREVIEW_ZOOM_MIN, fit));
+}
+
+/* 自動フィット × ユーザー倍率を #doc の CSS zoom に反映する。
+   A4 以外と MD編集（contentEditable は zoom 1 以外でキャレット座標が
+   ずれるため）では zoom を解除してチップを隠す。 */
+function applyPreviewZoom() {
+  const doc = $("#doc");
+  const chip = $("#zoom-chip");
+  const a4 = (state.settings?.page_mode || state.page) === "a4" && state.mode !== "md";
+  if (!doc) return;
+  if (!a4) {
+    doc.style.zoom = "";
+    if (chip) chip.hidden = true;
+    return;
+  }
+  const user = clampPreviewZoom(state.settings?.preview_zoom ?? 1);
+  const eff = clampPreviewZoom(a4FitScale() * user);
+  doc.style.zoom = String(eff);
+  if (chip) {
+    chip.hidden = false;
+    const val = $("#zoom-fit");
+    if (val) {
+      val.textContent = `${Math.round(eff * 100)}%`;
+      val.title = `${t("preview_zoom_reset", "フィットに戻す")} — ${t("preview_zoom_fit", "ページ全体に合わせる")}`;
+    }
+  }
+}
+
+let zoomSaveTimer = 0;
+/* ユーザー倍率を保存する。ホイール連打で書き込みが増えないよう間引く。 */
+function savePreviewZoom(mult, { toastIt = false } = {}) {
+  const next = clampPreviewZoom(mult);
+  if (Math.abs(next - (state.settings?.preview_zoom ?? 1)) < 0.001) {
+    applyPreviewZoom();
+    return;
+  }
+  state.settings = { ...state.settings, preview_zoom: next };
+  applyPreviewZoom();
+  if (toastIt) {
+    const eff = Math.round(clampPreviewZoom(a4FitScale() * next) * 100);
+    toast(t("preview_zoom_value", "プレビュー: {percent}%").replace("{percent}", String(eff)));
+  }
+  clearTimeout(zoomSaveTimer);
+  zoomSaveTimer = setTimeout(() => {
+    refreshBootstrap(state.settings).catch(() => {});
+  }, 400);
+}
+
+function zoomBy(factor) {
+  const cur = clampPreviewZoom(state.settings?.preview_zoom ?? 1);
+  savePreviewZoom(cur * factor);
+}
+
+function zoomReset() {
+  savePreviewZoom(1, { toastIt: true });
+}
+
 function applySettings(s) {
   state.settings = s;
   state.page = s.page_mode;
@@ -135,7 +248,13 @@ function applySettings(s) {
   document.body.dataset.page = s.page_mode;
   const scale = SCALES[s.scale_idx] ?? 1;
   document.documentElement.style.setProperty("--doc-size", `${s.font_size * scale}px`);
-  document.documentElement.style.setProperty("--doc-font", `"${s.font_family}", "Hiragino Sans", "Yu Gothic UI", sans-serif`);
+  // UI・本文は同じフォント列、エディタは等幅を保つ（v1.5.3 と同じ方針）。
+  const stack = docFontStack(s.font_family);
+  document.documentElement.style.setProperty("--ui-font", stack);
+  document.documentElement.style.setProperty("--doc-font", stack);
+  document.documentElement.style.setProperty("--editor-font", editorFontStack(s.font_family));
+  // 設定「テキスト太字強調」を本文・強調・見出し・エディタへ反映する。
+  document.body.classList.toggle("bold-mode", !!s.bold_mode);
   const [mt, mr, mb, ml] = s.margins;
   document.documentElement.style.setProperty("--mt", `${mt}mm`);
   document.documentElement.style.setProperty("--mr", `${mr}mm`);
@@ -147,6 +266,7 @@ function applySettings(s) {
   for (const b of $$("#page-seg button")) b.classList.toggle("active", b.dataset.page === s.page_mode);
   $("#btn-toc").classList.toggle("toggled", !!s.show_toc);
   updateTocVisibility();
+  applyPreviewZoom();
 }
 
 async function refreshBootstrap(settings) {
@@ -432,6 +552,9 @@ async function setMode(mode) {
     updateActiveLine();
     setTimeout(() => ed.focus({ preventScroll: true }), 30);
   }
+  // ペイン構成の変化でプレビュー枠の寸法が変わるため、フィットを計算し直す。
+  // 直後はレイアウトが確定していないことがあるので 1 フレーム遅らせる。
+  setTimeout(applyPreviewZoom, 30);
 }
 
 function blockIndex(el) {
@@ -699,7 +822,8 @@ function versionLabel(v) {
   if (b) return `β${b[1]}`;
   const a = String(v).match(/-alpha\.(.+)$/);
   if (a) return `α${a[1]}`;
-  return "";
+  // 安定版（例 2.0.0）は v2.0.0 と表示する（Rust 側 version_label と同じ）。
+  return `v${v}`;
 }
 
 function updateTitle() {
@@ -938,7 +1062,9 @@ function paginateForPdf(pageH) {
 function fillPdfDialog() {
   const s = state.settings;
   $("#pdf-orientation").value = s.pdf_orientation || "portrait";
-  const [t0, r0, b0, l0] = s.pdf_margins || [20, 20, 20, 20];
+  // 余白の初期値はアプリの A4 余白設定（v1.5.3 と同じ挙動）。
+  // pdf_margins は書き出し時に使った値の記録であり、初期値には使わない。
+  const [t0, r0, b0, l0] = s.margins || [20, 20, 20, 20];
   $("#pdf-m-top").value = t0;
   $("#pdf-m-right").value = r0;
   $("#pdf-m-bottom").value = b0;
@@ -990,8 +1116,11 @@ async function runPdfExport(path) {
     doc.style.width = "";
     document.body.classList.remove("pdf-export", "no-images");
     for (const el of $$(".pdf-spacer")) el.remove();
+    // 書き出し用テーマがアプリ UI に残らないよう、元のパレットへ戻す。
+    if (state.boot) applyPalette(state.boot);
     if (!TAURI) { /* mock */ }
     renderNow();
+    applyPreviewZoom();
   }
 }
 
@@ -1008,10 +1137,10 @@ async function exportPdf() {
     ...state.settings,
     pdf_orientation: $("#pdf-orientation").value,
     pdf_margins: [
-      Number($("#pdf-m-top").value) || 0,
-      Number($("#pdf-m-right").value) || 0,
-      Number($("#pdf-m-bottom").value) || 0,
-      Number($("#pdf-m-left").value) || 0,
+      clampMm($("#pdf-m-top").value),
+      clampMm($("#pdf-m-right").value),
+      clampMm($("#pdf-m-bottom").value),
+      clampMm($("#pdf-m-left").value),
     ],
     pdf_embed_images: $("#pdf-images").checked,
     pdf_theme: $("#pdf-style").value,
@@ -1331,6 +1460,17 @@ function wire() {
       if (state.mode === "txt") setMode("txt");
     });
   }
+  // A4 プレビューのズーム（v2.0.0）。
+  $("#zoom-in")?.addEventListener("click", () => zoomBy(1.15));
+  $("#zoom-out")?.addEventListener("click", () => zoomBy(1 / 1.15));
+  $("#zoom-fit")?.addEventListener("click", zoomReset);
+  // Cmd/Ctrl + ホイールでプレビューを拡大縮小する。
+  $("#doc-scroll")?.addEventListener("wheel", (e) => {
+    if ((state.settings?.page_mode || state.page) !== "a4") return;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    zoomBy(e.deltaY < 0 ? 1.08 : 1 / 1.08);
+  }, { passive: false });
   $("#scale-range").addEventListener("input", (e) => {
     const idx = Number(e.target.value);
     $("#scale-val").textContent = ["50%", "75%", "100%", "125%", "150%"][idx] || "100%";
@@ -1361,10 +1501,10 @@ function wire() {
   $("#margin-dialog").addEventListener("close", async (e) => {
     if (e.target.returnValue !== "ok") return;
     const margins = [
-      Number($("#m-top").value) || 0,
-      Number($("#m-right").value) || 0,
-      Number($("#m-bottom").value) || 0,
-      Number($("#m-left").value) || 0,
+      clampMm($("#m-top").value),
+      clampMm($("#m-right").value),
+      clampMm($("#m-bottom").value),
+      clampMm($("#m-left").value),
     ];
     await refreshBootstrap({ ...state.settings, margins });
   });
@@ -1654,6 +1794,7 @@ async function boot() {
       state.settings.page_mode = shot.page;
       document.body.dataset.page = shot.page;
       if (shot.mode === "md") setMode("md");
+      else if (shot.mode === "txt" || shot.mode === "edit") setMode("txt");
     } catch (e) { /* noop */ }
   }
 
@@ -1795,6 +1936,7 @@ function onViewportResize() {
     try {
       syncWrapWidth();
       syncToolbarScale();
+      applyPreviewZoom();
     } catch (e) {
       // レイアウト計算の失敗で UI を止めない（原因はセルフテストで記録する）
       state.resizeError = String(e && e.stack || e);
@@ -1989,6 +2131,8 @@ async function runSelfTest() {
 
     // ── β4.0 回帰: 要求 2（TXT 保存の維持）と要求 3（ツールバー縦幅） ──
     Object.assign(res, await selftestBeta4());
+    // ── v2.0.0: 太字・フォント統一・A4 フィット・PDF 余白・永続化 ──
+    Object.assign(res, await selftestV2());
   } catch (e) {
     res.error = String(e);
   }
@@ -2170,5 +2314,103 @@ async function selftestBeta4() {
   } catch (e) {
     out.i18nError = String(e);
   }
+  return out;
+}
+
+/* v2.0.0 の要求 1〜5 の実測。終了時に設定を元へ戻す。 */
+async function selftestV2() {
+  const out = {};
+  const orig = { ...state.settings };
+
+  // 要求 1: 太字強調。ON で本文・強調・見出しの重みが増える。
+  try {
+    const cssv = (n) => getComputedStyle(document.body).getPropertyValue(n).trim();
+    await refreshBootstrap({ ...orig, bold_mode: false });
+    out.boldOffWeight = getComputedStyle($("#doc")).fontWeight;
+    out.boldOffStrong = cssv("--doc-strong-weight");
+    out.boldOffHeading = cssv("--doc-heading-weight");
+    await refreshBootstrap({ ...state.settings, bold_mode: true });
+    out.boldOnWeight = getComputedStyle($("#doc")).fontWeight;
+    out.boldOnStrong = cssv("--doc-strong-weight");
+    out.boldOnHeading = cssv("--doc-heading-weight");
+    out.boldDiffOk = Number(out.boldOnWeight) > Number(out.boldOffWeight)
+      && Number(out.boldOnStrong) > Number(out.boldOffStrong)
+      && Number(out.boldOnHeading) > Number(out.boldOffHeading);
+  } catch (e) { out.boldError = String(e); }
+
+  // 要求 2: UI と本文のフォントが同じ列、設定フォントを含む。
+  try {
+    const root = getComputedStyle(document.documentElement);
+    out.uiFont = root.getPropertyValue("--ui-font").trim();
+    out.docFont = root.getPropertyValue("--doc-font").trim();
+    out.editorFont = root.getPropertyValue("--editor-font").trim();
+    out.fontUnified = out.uiFont === out.docFont;
+    const fam = orig.font_family || "Helvetica Neue";
+    out.fontHasSetting = out.docFont.includes(fam);
+  } catch (e) { out.fontError = String(e); }
+
+  // 要求 3: TXT編集 + A4 でページ全体が見える。ズームも動く。
+  try {
+    await refreshBootstrap({ ...state.settings, page_mode: "a4" });
+    await setMode("txt");
+    await new Promise((r) => setTimeout(r, 150));
+    const ds = $("#doc-scroll");
+    const doc = $("#doc");
+    const dr = doc.getBoundingClientRect();
+    const sr = ds.getBoundingClientRect();
+    out.a4Zoom = doc.style.zoom;
+    out.a4DocW = Math.round(dr.width * 10) / 10;
+    out.a4ScrollW = Math.round(sr.width * 10) / 10;
+    out.a4DocH = Math.round(dr.height * 10) / 10;
+    out.a4ScrollH = Math.round(sr.height * 10) / 10;
+    out.a4FitsW = dr.width <= sr.width + 1;
+    out.a4FitsH = dr.height <= sr.height + 1;
+    zoomBy(1.5);
+    out.zoomAfterIn = Math.round(clampPreviewZoom(state.settings.preview_zoom) * 1000) / 1000;
+    zoomReset();
+    out.zoomAfterReset = Math.round(clampPreviewZoom(state.settings.preview_zoom) * 1000) / 1000;
+    out.zoomChipVisible = !$("#zoom-chip").hidden;
+    clearTimeout(zoomSaveTimer); // 保存を間引くタイマーが後続の検査と競合しないように
+  } catch (e) { out.a4Error = String(e); }
+
+  // 要求 4: PDF ダイアログの余白の初期値 = アプリの A4 余白設定。
+  try {
+    await refreshBootstrap({ ...state.settings, margins: [9, 11, 13, 15] });
+    fillPdfDialog();
+    out.pdfMarginInit = [
+      $("#pdf-m-top").value, $("#pdf-m-right").value,
+      $("#pdf-m-bottom").value, $("#pdf-m-left").value,
+    ].join(",");
+    out.pdfMarginFromApp = out.pdfMarginInit === "9,11,13,15";
+  } catch (e) { out.pdfMarginError = String(e); }
+
+  // 要求 5: 余白・フォント・サイズ・太字・スケール・ズーム・ページの保存と読み戻し。
+  try {
+    await refreshBootstrap({
+      ...state.settings,
+      font_family: "Hiragino Sans", font_size: 19, bold_mode: true,
+      scale_idx: 3, margins: [11, 12, 13, 14], preview_zoom: 1.75, page_mode: "a4",
+    });
+    const s2 = state.boot.settings;
+    out.persistFont = s2.font_family === "Hiragino Sans";
+    out.persistFontSize = s2.font_size === 19;
+    out.persistBold = s2.bold_mode === true;
+    out.persistScale = s2.scale_idx === 3;
+    out.persistMargins = Array.from(s2.margins).join(",") === "11,12,13,14";
+    out.persistZoom = Math.abs((s2.preview_zoom ?? 0) - 1.75) < 1e-9;
+    out.persistPage = s2.page_mode === "a4";
+  } catch (e) { out.persistError = String(e); }
+
+  // 負数・小数の余白入力が全体の保存を壊さない（serde u32 への防御）。
+  try {
+    out.clampMmMinus5 = clampMm("-5");
+    out.clampMmFloat = clampMm("12.7");
+    out.clampMmHuge = clampMm("999");
+  } catch (e) { out.clampError = String(e); }
+
+  // 元の設定へ戻す（利用者の設定を壊さない）。
+  try { await refreshBootstrap(orig); } catch (e) { out.restoreError = String(e); }
+  clearTimeout(zoomSaveTimer);
+  await setMode("view");
   return out;
 }

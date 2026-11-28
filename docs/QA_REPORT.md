@@ -258,3 +258,129 @@ mdEditChanged=true mdEditKeptHeading=true pdfBytes=27250 savedHasAppend=true
 - 標準アプリの既定登録はユーザー操作（「このアプリケーションで開く」→
   「常にこのアプリで開く」）で確定する。`LSHandlerRank: Owner` は候補として
   最上位に出すための宣言であり、他アプリの既定を強制変更はしない。
+
+---
+
+# QA レポート — MD Viewer Pro v2.0.0（2.0.0）
+
+- 実施日: 2026-11-28
+- 対象: β4.0 (`e7538d8`) からの改修 5 項目（要求 1〜5）
+- 環境: Apple Silicon / macOS / arm64, rustc 1.100.0
+
+## 1. テスト構成
+
+| 層 | 内容 | 件数 | 結果 |
+|---|---|---|---|
+| 単体（Rust） | 既存 34 + `preview_zoom` 検証 2 + ウィンドウ修復 1 + 画面内判定 2 | 40 | PASS |
+| E2E（実 WKWebView） | `--selftest`：既存回帰 + v2.0.0 の 5 要求 | 1 シナリオ | PASS |
+| 静的解析 | `cargo clippy --workspace --all-targets -- -D warnings` | - | 警告 0 |
+| UI 実測 | `--screenshot` 4 画面（txt+A4 / view+A4 / PDFダイアログ / 設定ダイアログ） | 4 | PASS（目視） |
+| 起動復元 | 実機で 2 回起動し CG ウィンドウbounds と settings.json を突合 | 1 | PASS |
+
+## 2. 要求別の実測結果（E2E `selftest.json`）
+
+### 要求 1 — テキスト太字強調
+
+| 状態 | 本文 `#doc` | 強調 `--doc-strong-weight` | 見出し `--doc-heading-weight` |
+|---|---|---|---|
+| OFF | 600 | 800 | 800 |
+| ON | 800 | 900 | 900 |
+
+`boldDiffOk=true`。β3.0〜β4.0 ではチェックボックスを保存するだけで CSS へ反映されて
+いなかった（見た目が不変）のが本修正で効くようになった。ON は v1.5.3 の
+`fw = 600 if bold_mode else 400` と同じ 2 段階の跳ね上がり。
+
+### 要求 2 — フォント統一
+
+```
+uiFont == docFont: true（fontUnified=true）
+docFont に設定フォント "Helvetica Neue" を含む: true
+editorFont: "SF Mono", ui-monospace, Menlo, Monaco, "Courier New", monospace
+```
+
+UI・本文は `--ui-font` / `--doc-font` に同じ列を適用。既定列は v1.5.3 の
+`_css()` と同じ順（Helvetica Neue → -apple-system → Hiragino Sans →
+Hiragino Kaku Gothic ProN → Noto Sans JP → sans-serif）。エディタは
+v1.5.3 同様の等幅系を維持（キャレット・ガター整合のため）。
+
+### 要求 3 — TXT編集 + A4 のページ全体表示
+
+| 計測値 | 値 |
+|---|---|
+| プレビュー枠 | 768.0 × 728.8 px |
+| A4 ページ実効寸法 | 458.7 × 648.8 px |
+| 適用 zoom | 0.578（fit 0.578 × ユーザー 1.0） |
+| 幅が収まる | true |
+| 高さが収まる | true |
+
+チップ操作: 拡大 → `preview_zoom=1.5`、リセット → `1.0`、チップ表示 `true`。
+スクリーンショット（`txt-a4-doc.png`）でもチップに 60% と表示され、
+ページ全体（フロントマターから末尾）が 1 画面に収まっていることを目視確認。
+
+設計メモ:
+- fit 係数は TXT編集では `min(幅比, 高さ比)`、閲覧 / MD編集では幅のみ。いずれも 1.0 上限。
+- `zoom` は `#doc` のみに適用（`#doc-scroll` の寸法は不変）。枠の寸法は
+  `getBoundingClientRect()` で取得し、スクロールバー出現との発振を避けた。
+- MD編集（contentEditable）は zoom ≠ 1 でキャレット座標がずれるため
+  zoom を適用しない（安全設計）。閲覧・TXT編集のみ。
+- PDF 書き出し / 印刷は `body.pdf-export #doc { zoom: 1 !important }` と
+  `@media print` で必ず zoom 1 になり、`paginateForPdf` の実測に影響しない。
+
+### 要求 4 — PDF書き出しの余白の初期値
+
+```
+margins=[9,11,13,15] を設定 → fillPdfDialog() → 入力値 "9,11,13,15"（pdfMarginFromApp=true）
+```
+
+スクリーンショット（`dialog-pdf.png`）でも実設定 [15,15,15,15] が初期表示され、
+「現在の A4 余白設定を初期値にしています。」のヒントが見える。
+`pdf_margins` は書き出し時に使った値の記録としてのみ保存し、初期値には使わない。
+
+### 要求 5 — 設定の永続化
+
+E2E で保存 → `save_settings` 返却の bootstrap で読み戻し、すべて一致:
+
+```
+persistFont=true persistFontSize=true persistBold=true persistScale=true
+persistMargins=true persistZoom=true persistPage=true
+```
+
+Rust 単体テストで `preview_zoom` のクランプ / NaN 安全化 / 旧 JSON 互換 /
+ウィンドウ異常値修復 / 保存→再読込の往復を検証（`settings.rs` テスト 5 件追加）。
+
+実機起動復元: settings.json の `window {961,955,959,31}` で起動 → CGWindowList の
+実ウィンドウ bounds が `X:959 Y:31 W:961 H:955` と完全一致。起動テストの前後で
+settings.json に差分なし（テストモードではウィンドウ状態を書かない）。
+
+追加の永続化経路:
+- `save_settings` は保存直前に実ウィンドウ状態を取り込む（フロントの古い値で上書きしない）
+- `RunEvent::ExitRequested` / `Exit` でも保存（Cmd+Q 以外の終了経路）
+- `Resized` / `Moved` は 1.5 秒スロットルで保存（強制終了に備える）
+- `recent` / `last_dir` / `last_pdf_dir` は Rust 側管理値として保護
+
+## 3. 修正した潜在的欠陥（設計レビューで検出）
+
+| 深刻度 | 内容 | 対策 |
+|---|---|---|
+| 高 | 余白入力に負数・小数（`-5`, `12.7`）を入れると serde(u32) が全体の逆シリアル化に失敗し、設定が何も保存されない | JS で `clampMm()`（0〜80 へ切り捨て）を全余白入力に適用 |
+| 高 | 最大化・フルスクリーン中の保存で通常サイズを巨大値に上書きする恐れ | `capture_window_state` で最大化 / フルスクリーン時は寸法を保存しない |
+| 中 | テスト・スクリーンショット起動が利用者の settings.json のウィンドウ値を書き換える | `test_mode()`（--selftest / --screenshot / --export-pdf）では取り込まない |
+| 中 | PDF 書き出し後、書き出し用テーマがアプリ UI に残る | `finally` で `applyPalette(state.boot)` で復元 |
+| 中 | 起動時に既定 1280×900 が一瞬見えてから復元寸法へ跳ぶ | `visible: false` で生成し、復元後に `show()` |
+| 低 | 画面外座標の復元でウィンドウが消える | `available_monitors` の内側判定（左上 40px 余保護）を追加 |
+
+## 4. 回帰（β4.0 機能）
+
+`--selftest` の既存検査はすべて PASS（txt 保存維持・書式ツールバー後も .txt・
+ツールバー高さ行列 allOk・見出し / 表 / 数式 / Mermaid / TOC / MD編集逆変換 /
+PDF 書き出し / i18n 5 言語 194 キー一致・en に日本語なし）。
+
+## 5. 既知の制約
+
+- `cargo fmt --check` は本リポジトリ全体で既存の差分を報告する（rustfmt 1.100 の
+  style 変更による。β4.0 のベースラインでも同様で、本改修の新規コードは整形済み）。
+- リリースビルド時に `rust-objcopy` が libLLVM.dylib 不在で警告を出す（ツールチェーン
+  側の環境問題で、生成物には影響なし）。
+- リサイズ中のスロットル保存は実機のドラッグ操作で直接は検証していない
+  （`CloseRequested` / `ExitRequested` 経路と同一のコードパス + 単体テストで担保）。
+- MD編集 + A4 では前述の理由でプレビューズームを無効化している（閲覧 / TXT編集のみ）。

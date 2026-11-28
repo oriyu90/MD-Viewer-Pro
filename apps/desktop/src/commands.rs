@@ -18,7 +18,8 @@ fn version_label(v: &str) -> String {
     if let Some(pos) = v.find("-beta.") {
         return format!("β{}", &v[pos + 6..]);
     }
-    v.to_string()
+    // 安定版は v2.0.0 の形で表示する（JS 側 versionLabel と同じ）。
+    format!("v{v}")
 }
 
 #[derive(Serialize)]
@@ -422,10 +423,25 @@ pub fn save_text(state: State<'_, AppState>, path: String, content: String) -> R
 }
 
 #[tauri::command]
-pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Bootstrap, String> {
-    let s = settings.validate();
+pub fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<Bootstrap, String> {
+    let mut s = settings.validate();
+    // recent / last_dir / last_pdf_dir は Rust 側が管理する値。フロントエンドは
+    // 起動時の古い値を持っているため、ここで現在値を保護する（上書きで失わない）。
+    {
+        let guard = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        s.recent.clone_from(&guard.recent);
+        s.last_dir.clone_from(&guard.last_dir);
+        s.last_pdf_dir.clone_from(&guard.last_pdf_dir);
+    }
+    // フロントエンドが持つ window 値は起動時のものなので、保存直前に
+    // 実際のウィンドウ状態で上書きする（リサイズ後の設定変更で古い値が残らない）。
+    capture_window_state(&app, &mut s);
     settings::save(&s).map_err(|e| e.to_string())?;
-    *state.settings.lock().unwrap() = s;
+    *state.settings.lock().unwrap_or_else(|e| e.into_inner()) = s;
     Ok(bootstrap(state))
 }
 
@@ -869,25 +885,147 @@ pub fn selftest_report(app: AppHandle, payload: serde_json::Value) -> Result<(),
 }
 
 pub fn persist_window_state(app: &AppHandle) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window("main") else {
+    if app.get_webview_window("main").is_none() {
         return Ok(());
-    };
+    }
+    let st = app.state::<AppState>();
     let mut s = {
-        let st = app.state::<AppState>();
-        let guard = st.settings.lock().unwrap();
+        let guard = st.settings.lock().unwrap_or_else(|e| e.into_inner());
         guard.clone()
     };
-    if let Ok(size) = window.inner_size() {
-        s.window.width = size.width as f64;
-        s.window.height = size.height as f64;
-    }
-    if let Ok(pos) = window.outer_position() {
-        s.window.x = Some(pos.x as f64);
-        s.window.y = Some(pos.y as f64);
-    }
-    s.window.maximized = window.is_maximized().unwrap_or(false);
+    capture_window_state(app, &mut s);
     let _ = settings::save(&s);
-    let st = app.state::<AppState>();
-    *st.settings.lock().unwrap() = s;
+    *st.settings.lock().unwrap_or_else(|e| e.into_inner()) = s;
     Ok(())
+}
+
+/// テスト・スクリーンショット用の起動か。このときはウィンドウ状態を
+/// 実設定へ書かない（テスト用の寸法で利用者の settings.json を壊さない）。
+pub fn test_mode() -> bool {
+    std::env::args().any(|a| a == "--selftest" || a == "--screenshot" || a == "--export-pdf")
+}
+
+/// 現在のメインウィンドウの状態を設定へ取り込む。
+///
+/// - 最大化・フルスクリーン中はサイズ・位置を上書きしない。最大化した状態の
+///   `inner_size` を通常サイズとして保存してしまうと、最大化を解除したときに
+///   巨大なウィンドウになってしまうため。
+/// - テストモード（--selftest / --screenshot / --export-pdf）では取り込まない。
+pub fn capture_window_state(app: &AppHandle, s: &mut Settings) {
+    if test_mode() {
+        return;
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    if !maximized && !fullscreen {
+        if let Ok(size) = window.inner_size() {
+            if size.width > 0 && size.height > 0 {
+                s.window.width = size.width as f64;
+                s.window.height = size.height as f64;
+            }
+        }
+        if let Ok(pos) = window.outer_position() {
+            s.window.x = Some(pos.x as f64);
+            s.window.y = Some(pos.y as f64);
+        }
+    }
+    s.window.maximized = maximized;
+}
+
+/// 保存済みのウィンドウ状態を起動時に適用する。
+///
+/// - サイズ・位置は保存時と同じ物理ピクセルで指定する（`persist` と対称）。
+/// - 位置は接続中のモニタの内側にあるときだけ復元する（画面外に消えない）。
+/// - 失敗しても起動は止めない。
+pub fn apply_window_state(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let s = {
+        let st = app.state::<AppState>();
+        let guard = st.settings.lock().unwrap_or_else(|e| e.into_inner());
+        guard.clone()
+    };
+    let (w, h) = (s.window.width, s.window.height);
+    if w.is_finite() && h.is_finite() && w >= 320.0 && h >= 240.0 {
+        let _ = window.set_size(tauri::PhysicalSize::new(
+            w.round().clamp(320.0, 10_000.0) as u32,
+            h.round().clamp(240.0, 10_000.0) as u32,
+        ));
+    }
+    if let (Some(x), Some(y)) = (s.window.x, s.window.y) {
+        if x.is_finite() && y.is_finite() && position_is_on_screen(app, x, y) {
+            let _ = window.set_position(tauri::PhysicalPosition::new(
+                x.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32,
+                y.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32,
+            ));
+        }
+    }
+    if s.window.maximized {
+        let _ = window.maximize();
+    }
+}
+
+/// ウィンドウ左上がモニタ内（タイトルバーを掴める位置）にあるか。
+fn rect_contains_point(rect: (f64, f64, f64, f64), x: f64, y: f64) -> bool {
+    let (mx, my, mw, mh) = rect;
+    // 端に 8px の遊び、右下は 40px 以上内側（タイトルバーが画面外に出ない）。
+    x >= mx - 8.0 && y >= my - 8.0 && x < mx + mw - 40.0 && y < my + mh - 40.0
+}
+
+fn position_is_on_screen(app: &AppHandle, x: f64, y: f64) -> bool {
+    let Ok(monitors) = app.available_monitors() else {
+        return false;
+    };
+    monitors.iter().any(|m| {
+        let p = m.position();
+        let s = m.size();
+        rect_contains_point(
+            (p.x as f64, p.y as f64, s.width as f64, s.height as f64),
+            x,
+            y,
+        )
+    })
+}
+
+/// リサイズ・移動中の保存を間引く（ディスク書き込みを増やしすぎない）。
+pub fn persist_window_state_throttled(app: &AppHandle, min_interval: std::time::Duration) {
+    use std::sync::Mutex;
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let now = std::time::Instant::now();
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = *last {
+            if now.duration_since(t) < min_interval {
+                return;
+            }
+        }
+        *last = Some(now);
+    }
+    let _ = persist_window_state(app);
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::rect_contains_point;
+
+    #[test]
+    fn point_inside_primary_monitor() {
+        let m = (0.0, 0.0, 1920.0, 1080.0);
+        assert!(rect_contains_point(m, 100.0, 80.0));
+        assert!(rect_contains_point(m, 0.0, 0.0));
+        // 右下の 40px はタイトルバー保護のため不可。
+        assert!(!rect_contains_point(m, 1900.0, 80.0));
+        assert!(!rect_contains_point(m, 100.0, 1060.0));
+    }
+
+    #[test]
+    fn point_inside_secondary_monitor_with_negative_origin() {
+        let m = (-1920.0, 0.0, 1920.0, 1080.0);
+        assert!(rect_contains_point(m, -1800.0, 100.0));
+        assert!(!rect_contains_point(m, 10.0, 100.0));
+    }
 }

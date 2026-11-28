@@ -56,6 +56,9 @@ pub struct Settings {
     pub pdf_margins: [u32; 4],
     /// "" = follow app theme, otherwise theme name
     pub pdf_theme: String,
+    /// A4 プレビューのユーザーズーム倍率（1.0 = フィット基準）。
+    /// 自動フィット係数に掛ける。0.25〜4.0 にクランプする。
+    pub preview_zoom: f64,
     pub window: WindowState,
     /// 旧アプリの `window_geometry`（"wxh+x+y"）を保持しておく（移行用）。
     pub window_geometry: String,
@@ -85,10 +88,23 @@ impl Default for Settings {
             pdf_orientation: "portrait".into(),
             pdf_margins: [20, 20, 20, 20],
             pdf_theme: String::new(),
+            preview_zoom: 1.0,
             window: WindowState::default(),
             window_geometry: String::new(),
         }
     }
+}
+
+/// A4 プレビューのズーム倍率の範囲。UI（app.js）と同じ値にする。
+pub const PREVIEW_ZOOM_MIN: f64 = 0.25;
+pub const PREVIEW_ZOOM_MAX: f64 = 4.0;
+
+/// 有限値だけを受け付け、範囲外・NaN・無限大は安全な値へ丸める。
+pub fn sanitize_preview_zoom(v: f64) -> f64 {
+    if !v.is_finite() {
+        return 1.0;
+    }
+    v.clamp(PREVIEW_ZOOM_MIN, PREVIEW_ZOOM_MAX)
 }
 
 impl Settings {
@@ -116,6 +132,22 @@ impl Settings {
         self.font_size = self.font_size.clamp(10, 40);
         for m in &mut self.margins {
             *m = (*m).min(80);
+        }
+        self.preview_zoom = sanitize_preview_zoom(self.preview_zoom);
+        // ウィンドウ状態: 有限値のみ受け付ける（壊れた JSON で巨大ウィンドウを作らない）。
+        if !self.window.width.is_finite() || self.window.width < 1.0 {
+            self.window.width = WindowState::default().width;
+        }
+        if !self.window.height.is_finite() || self.window.height < 1.0 {
+            self.window.height = WindowState::default().height;
+        }
+        self.window.width = self.window.width.clamp(320.0, 10_000.0);
+        self.window.height = self.window.height.clamp(240.0, 10_000.0);
+        if self.window.x.is_some_and(|v| !v.is_finite()) {
+            self.window.x = None;
+        }
+        if self.window.y.is_some_and(|v| !v.is_finite()) {
+            self.window.y = None;
         }
         if self.recent.len() > 12 {
             self.recent.truncate(12);
@@ -248,5 +280,92 @@ mod tests {
         assert_eq!(back.lang, "fr");
         assert_eq!(back.recent, vec!["/a.md".to_string()]);
         assert!(!p.with_extension("json.tmp").exists());
+    }
+
+    #[test]
+    fn preview_zoom_is_clamped_and_nan_safe() {
+        assert_eq!(sanitize_preview_zoom(1.0), 1.0);
+        assert_eq!(sanitize_preview_zoom(0.0), PREVIEW_ZOOM_MIN);
+        assert_eq!(sanitize_preview_zoom(99.0), PREVIEW_ZOOM_MAX);
+        assert_eq!(sanitize_preview_zoom(f64::NAN), 1.0);
+        assert_eq!(sanitize_preview_zoom(f64::INFINITY), 1.0);
+        let s = Settings {
+            preview_zoom: 0.01,
+            ..Default::default()
+        }
+        .validate();
+        assert_eq!(s.preview_zoom, PREVIEW_ZOOM_MIN);
+    }
+
+    #[test]
+    fn broken_window_values_are_repaired() {
+        let s = Settings {
+            window: WindowState {
+                width: f64::NAN,
+                height: -5.0,
+                x: Some(f64::INFINITY),
+                y: Some(12.0),
+                maximized: true,
+            },
+            ..Default::default()
+        }
+        .validate();
+        assert!(s.window.width.is_finite() && s.window.width >= 320.0);
+        assert!(s.window.height.is_finite() && s.window.height >= 240.0);
+        assert_eq!(s.window.x, None);
+        assert_eq!(s.window.y, Some(12.0));
+        assert!(s.window.maximized);
+    }
+
+    #[test]
+    fn user_visible_settings_survive_reload() {
+        // 要求 5: 余白・フォント・サイズ・太字・スケール・ズームが
+        // 保存 → 読み直しで失われないこと。
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("settings.json");
+        let s = Settings {
+            font_family: "Hiragino Sans".into(),
+            font_size: 21,
+            bold_mode: true,
+            scale_idx: 3,
+            margins: [11, 12, 13, 14],
+            page_mode: "a4".into(),
+            preview_zoom: 1.75,
+            window: WindowState {
+                width: 1440.0,
+                height: 960.0,
+                x: Some(100.0),
+                y: Some(80.0),
+                maximized: true,
+            },
+            ..Default::default()
+        };
+        save_to(&p, &s).unwrap();
+        let back = load_from(&p);
+        assert_eq!(back.font_family, "Hiragino Sans");
+        assert_eq!(back.font_size, 21);
+        assert!(back.bold_mode);
+        assert_eq!(back.scale_idx, 3);
+        assert_eq!(back.margins, [11, 12, 13, 14]);
+        assert_eq!(back.page_mode, "a4");
+        assert_eq!(back.preview_zoom, 1.75);
+        assert_eq!(back.window.width, 1440.0);
+        assert_eq!(back.window.height, 960.0);
+        assert_eq!(back.window.x, Some(100.0));
+        assert_eq!(back.window.y, Some(80.0));
+        assert!(back.window.maximized);
+    }
+
+    #[test]
+    fn old_json_without_preview_zoom_uses_default() {
+        // β4.0 以前の settings.json をそのまま読めること（後方互換）。
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("settings.json");
+        fs::write(&p, r#"{"lang":"en","font_size":18,"margins":[5,5,5,5]}"#).unwrap();
+        let s = load_from(&p);
+        assert_eq!(s.lang, "en");
+        assert_eq!(s.font_size, 18);
+        assert_eq!(s.margins, [5, 5, 5, 5]);
+        assert_eq!(s.preview_zoom, 1.0);
     }
 }

@@ -2,7 +2,7 @@
 
 A fast, native-feeling Markdown viewer and editor for macOS, rebuilt in Rust with Tauri 2.
 
-**Version β4.0** (`26.4.0-beta.4.0`) — Rust rewrite (previous line: v1.5.3, Python + PySide6).
+**Version v2.0.0** (`2.0.0`) — Rust rewrite (previous line: v1.5.3, Python + PySide6).
 
 [日本語](#日本語) | [English](#english)
 
@@ -43,7 +43,7 @@ v26 系で Python/PySide6 から **Rust + Tauri 2** へ作り直し、次の点�
 
 ### インストール（macOS）
 
-1. `MDViewerPro-26.4.0-beta.4.0-macOS.dmg` をダウンロード
+1. `MDViewerPro-2.0.0-macOS.dmg` をダウンロード
 2. 開いて **MD Viewer Pro.app** を Applications へドラッグ
 3. 初回起動時に警告が出る場合: システム設定 → プライバシーとセキュリティ → 「このまま開く」
 
@@ -70,7 +70,15 @@ cargo test --workspace
 
 `.md` は本アプリが Owner として宣言しているため、候補の先頭に出ます。
 
-### 既知の制限（β4.0）
+### v2.0.0 の新機能
+
+- **テキスト太字強調**設定が効くようになり、効果も強化（本文 600→800、強調・見出し 800→900）
+- UI・本文のフォントを設定フォントに統一（v1.5.3 と同じフォールバック列）。エディタは等幅を維持
+- TXT編集 + A4 でプレビューがページ全体に自動フィット。右下の倍率チップ / Cmd+ホイールで拡大縮小、% 表示でフィットに戻る
+- PDF書き出し設定の余白の初期値が、アプリの A4 余白設定になる（v1.5.3 と同じ挙動）
+- 余白・フォント・文字サイズ・スケール・太字設定・プレビュー倍率・ウィンドウ（サイズ / 位置 / 最大化）を保存し、再起動時に復元
+
+### 既知の制限（v2.0.0）
 
 - MD編集の反映は変更ブロック単位です。複雑な入れ子構造は Turndown の変換結果に依存します
 - `.txt` に Markdown 記法を入れて保存すると、その `.txt` の中身は Markdown になります（保存時に `.md` への変換を案内します）
@@ -126,7 +134,7 @@ cargo test --workspace
 ### Known limitations
 
 PDF export goes through the macOS print dialog ("Save as PDF"). WYSIWYG Markdown editing
-is not included; editing is source + preview. Windows/Linux builds and cloud upload are not available in β4.0.
+is not included; editing is source + preview. Windows/Linux builds and cloud upload are not available in v2.0.0.
 
 ### License
 
