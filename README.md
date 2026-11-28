@@ -43,8 +43,13 @@ v26 系で Python/PySide6 から **Rust + Tauri 2** へ作り直し、次の点�
 
 ### インストール（macOS）
 
-1. `MDViewerPro-2.0.0-macOS.dmg` をダウンロード
-2. 開いて **MD Viewer Pro.app** を Applications へドラッグ
+- **Intel Mac**: [v2.0.0-intel リリース](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0-intel) の
+  `MDViewerPro-2.0.0-macOS-Intel.dmg`（x86_64 ネイティブ）をダウンロードしてください。
+- **Apple Silicon Mac**: [v2.0.0 リリース](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0) の
+  `MDViewerPro-2.0.0-macOS.dmg`（arm64）をダウンロードしてください。
+
+1. 自分の Mac に合う DMG を開く
+2. **MD Viewer Pro.app** を Applications へドラッグ
 3. 初回起動時に警告が出る場合: システム設定 → プライバシーとセキュリティ → 「このまま開く」
 
 > 本アプリは **ad-hoc 署名・未公証** です（Apple Developer Program 未加入のため）。
@@ -58,8 +63,14 @@ v26 系で Python/PySide6 から **Rust + Tauri 2** へ作り直し、次の点�
 git clone <this repo>
 cd md-viewer-pro-rust
 cargo test --workspace
-./scripts/package_macos.sh        # dist/MD Viewer Pro.app と DMG を生成
+./scripts/package_macos.sh                        # ネイティブビルド（Intel Mac なら x86_64）
+./scripts/package_macos.sh --universal            # Apple Silicon + Intel の fat バイナリ DMG
+./scripts/package_macos.sh --target x86_64-apple-darwin  # Intel 専用（--target は明示的な triple）
 ```
+
+生成される DMG 名にはアーキテクチャが付きます（例: `MDViewerPro-2.0.0-macOS-Intel.dmg`）。
+universal ビルドには両方の Rust ターゲットが必要です:
+`rustup target add x86_64-apple-darwin aarch64-apple-darwin`
 
 フロントエンドの Node/npm は不要です（`ui/` の静的ファイルをそのまま埋め込みます）。
 
@@ -114,7 +125,12 @@ associations, Finder integration, single instance and window restoration on macO
 
 ### Install (macOS)
 
-Open the DMG, drag **MD Viewer Pro.app** to Applications, then launch it. The app is
+- **Intel Mac**: download `MDViewerPro-2.0.0-macOS-Intel.dmg` (native x86_64) from the
+  [v2.0.0-intel release](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0-intel).
+- **Apple Silicon Mac**: download `MDViewerPro-2.0.0-macOS.dmg` (arm64) from the
+  [v2.0.0 release](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0).
+
+Open the matching DMG, drag **MD Viewer Pro.app** to Applications, then launch it. The app is
 **ad-hoc signed and not notarized**; if macOS refuses to open it, run
 `xattr -cr "/Applications/MD Viewer Pro.app"` and try again.
 
@@ -128,7 +144,7 @@ appears first among the candidates.
 
 ```bash
 cargo test --workspace
-./scripts/package_macos.sh
+./scripts/package_macos.sh --universal   # arm64 + x86_64 (both Intel and Apple Silicon)
 ```
 
 ### Known limitations

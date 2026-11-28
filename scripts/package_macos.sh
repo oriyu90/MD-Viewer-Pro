@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Build and package MD Viewer Pro (macOS).
-# Usage: scripts/package_macos.sh [--skip-build]
+# Usage:
+#   scripts/package_macos.sh [--skip-build] [--target <triple>] [--universal]
+#     (default)    native build (Intel Mac -> x86_64, Apple Silicon -> arm64)
+#     --target     explicit Rust target triple, e.g. x86_64-apple-darwin
+#     --universal  fat binary containing both x86_64 and arm64
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,17 +23,73 @@ BIN="md-viewer-pro"
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"
 
+SKIP_BUILD=0
+TARGET=""
+UNIVERSAL=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skip-build) SKIP_BUILD=1; shift ;;
+    --target)     TARGET="${2:?--target requires a Rust target triple}"; shift 2 ;;
+    --universal)  UNIVERSAL=1; shift ;;
+    -h|--help)    sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+if [[ "$UNIVERSAL" -eq 1 && -n "$TARGET" ]]; then
+  echo "--target and --universal are mutually exclusive" >&2
+  exit 2
+fi
+
+arch_label() {
+  case "$1" in
+    x86_64*)          echo "Intel" ;;
+    aarch64*|arm64*)  echo "AppleSilicon" ;;
+    *)                echo "$1" ;;
+  esac
+}
+
 export PATH="$HOME/.cargo/bin:$PATH"
 
-if [[ "${1:-}" != "--skip-build" ]]; then
-  echo "==> cargo build (release)"
-  cargo build --release -p md-viewer-pro
+if [[ "$SKIP_BUILD" -eq 0 ]]; then
+  if [[ "$UNIVERSAL" -eq 1 ]]; then
+    echo "==> cargo build (release, x86_64-apple-darwin)"
+    cargo build --release --target x86_64-apple-darwin -p md-viewer-pro
+    echo "==> cargo build (release, aarch64-apple-darwin)"
+    cargo build --release --target aarch64-apple-darwin -p md-viewer-pro
+  elif [[ -n "$TARGET" ]]; then
+    echo "==> cargo build (release, $TARGET)"
+    cargo build --release --target "$TARGET" -p md-viewer-pro
+  else
+    echo "==> cargo build (release, native)"
+    cargo build --release -p md-viewer-pro
+  fi
 fi
+
+# 実際に .app へ入れるバイナリと、DMG 名に付けるアーキテクチャLabelを決定する。
+FAT_BIN=""
+if [[ "$UNIVERSAL" -eq 1 ]]; then
+  BIN_PATH="$DIST/$BIN.universal"
+  FAT_BIN="$BIN_PATH"
+  mkdir -p "$DIST"
+  echo "==> lipo -create (x86_64 + arm64)"
+  lipo -create -output "$BIN_PATH" \
+    "target/x86_64-apple-darwin/release/$BIN" \
+    "target/aarch64-apple-darwin/release/$BIN"
+  ARCH_LABEL="Universal"
+elif [[ -n "$TARGET" ]]; then
+  BIN_PATH="target/$TARGET/release/$BIN"
+  ARCH_LABEL="$(arch_label "$TARGET")"
+else
+  BIN_PATH="target/release/$BIN"
+  ARCH_LABEL="$(arch_label "$(uname -m)")"
+fi
+echo "==> binary: $BIN_PATH"
+lipo -info "$BIN_PATH"
 
 echo "==> assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "target/release/$BIN" "$APP/Contents/MacOS/$BIN"
+cp "$BIN_PATH" "$APP/Contents/MacOS/$BIN"
 cp "apps/desktop/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
@@ -133,7 +193,7 @@ print(f'    document types={len(types)} utis={sorted(u for u in utis if u)}')
 PY
 
 echo "==> DMG"
-DMG="$DIST/MDViewerPro-$DISP-macOS.dmg"
+DMG="$DIST/MDViewerPro-$DISP-macOS-$ARCH_LABEL.dmg"
 STAGE="$DIST/dmg-stage"
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
@@ -142,6 +202,11 @@ ln -s /Applications "$STAGE/Applications"
 # --skip-build でも前回の DMG を消さないよう、失敗時はステージを残す（原因調査用）。
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
+
+# lipo の一時出力は .app へコピー済みなので片付ける。
+if [[ -n "$FAT_BIN" ]]; then
+  rm -f "$FAT_BIN"
+fi
 
 echo "==> done"
 ls -lh "$DMG"

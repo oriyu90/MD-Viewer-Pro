@@ -1,5 +1,20 @@
 # Release notes
 
+## v2.0.0-intel — Intel Mac 対応（2026-11-28）
+
+`v2.0.0` の配布 DMG は arm64 のみで Intel Mac では起動できなかったため、
+同じ v2.0.0 のソースから **x86_64 ネイティブビルド**を作成しました。
+アプリ本体の機能・設定は v2.0.0 と同一です。
+
+- 配布物: `MDViewerPro-2.0.0-macOS-Intel.dmg`（7,506,207 bytes）
+  SHA-256 `89773fa0776a3504bf92f8180df5cf1826ed6509318d6488f37cb9634ca6fcf0`
+- `scripts/package_macos.sh`: `--target <triple>` / `--universal` を追加し、DMG 名へ
+  アーキテクチャを明記。既存の ad-hoc 署名・検証フローは維持。
+- 検証: x86_64 確認、署名検証、`cargo test --workspace` 34 件、
+  `cargo clippy -p mdv-core -- -D warnings`、実 WebView セルフテスト `ok=true`、
+  サンプル Markdown の描画と通常起動を確認。
+- 署名は **ad-hoc・未公証** です（v2.0.0 と同じ）。
+
 ## プレリリース表記
 
 | 表示 | バージョン | 内容 |

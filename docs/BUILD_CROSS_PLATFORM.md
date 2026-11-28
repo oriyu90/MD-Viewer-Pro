@@ -13,10 +13,22 @@ Node/npm は不要です。
 ## macOS
 
 ```bash
+# ネイティブビルド（この Mac のアーキテクチャ）: Intel Mac なら x86_64
 ./scripts/package_macos.sh
+
+# Intel / Apple Silicon 両対応の DMG を作る場合（推奨）
+rustup target add x86_64-apple-darwin aarch64-apple-darwin
+./scripts/package_macos.sh --universal
+
+# アーキテクチャを明示指定する場合
+./scripts/package_macos.sh --target x86_64-apple-darwin
 ```
 
 - `.app` を組み立て、ad-hoc 署名し、DMG を作成します。
+- DMG 名にはアーキテクチャが付きます（例: `MDViewerPro-2.0.0-macOS-Intel.dmg`、
+  `...-Universal.dmg`）。v2.0.0 の公式 DMG は arm64 のみだったため、Intel Mac では
+  Universal または `--target x86_64-apple-darwin` のビルドを使用してください。
+- `--skip-build` を付けるとビルドをスキップして既存のバイナリをパッケージします。
 - Apple Developer Program 加入後は `codesign` を Developer ID に、`xcrun notarytool` を追加してください。
 
 ## Windows
