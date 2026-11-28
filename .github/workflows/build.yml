@@ -46,3 +46,20 @@ jobs:
 
       - name: Clippy (core)
         run: cargo clippy -p mdv-core -- -D warnings
+
+      # macOS は Apple Silicon / Intel の両方で動く universal バイナリを配布する。
+      # arm64 だけの DMG が Intel Mac で起動しない問題（v2.0.0）の再発防止。
+      - name: macOS Rust targets (universal)
+        if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Package macOS universal DMG
+        if: runner.os == 'macOS'
+        run: ./scripts/package_macos.sh --universal
+
+      - name: Upload macOS DMG
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MDViewerPro-macOS-universal
+          path: dist/*.dmg
