@@ -88,7 +88,32 @@ fn dark_now() -> bool {
         }
         false
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        // HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme
+        // 1 = Light, 0 = Dark
+        use std::process::Command;
+        if let Ok(out) = Command::new("reg")
+            .args(["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            // 出力例: "    AppsUseLightTheme    REG_DWORD    0x1"
+            for line in stdout.lines() {
+                if line.contains("AppsUseLightTheme") {
+                    if let Some(tok) = line.split_whitespace().last() {
+                        let hex = tok.trim_start_matches("0x").trim_start_matches("0X");
+                        if let Ok(v) = u32::from_str_radix(hex, 16) {
+                            return v == 0; // 0 = Dark, 1 = Light
+                        }
+                    }
+                }
+            }
+        }
+        // 失敗時はダークをデフォルトとする
+        true
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     {
         true
     }
@@ -180,14 +205,7 @@ pub fn bootstrap(state: State<'_, AppState>) -> Bootstrap {
             .next()
             .map(|p| p.to_string_lossy().to_string()),
         platform: std::env::consts::OS.to_string(),
-        default_fonts: vec![
-            "Helvetica Neue".into(),
-            "Hiragino Sans".into(),
-            "Hiragino Mincho ProN".into(),
-            "IPAmj明朝".into(),
-            "Source Han Serif".into(),
-            "Times New Roman".into(),
-        ],
+        default_fonts: default_fonts_list(),
     }
 }
 
@@ -220,13 +238,49 @@ fn arg_value(flag: &str) -> Option<String> {
     std::env::args().nth(i + 1)
 }
 
-/// 起動引数から開くべきファイルを列挙する。
+/// プラットフォーム別の既定フォント一覧。
+fn default_fonts_list() -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        vec![
+            "Yu Gothic UI".into(),
+            "Yu Gothic".into(),
+            "Meiryo UI".into(),
+            "Segoe UI".into(),
+            "MS Gothic".into(),
+            "Noto Sans JP".into(),
+            "Times New Roman".into(),
+        ]
+    }
+    #[cfg(target_os = "macos")]
+    {
+        vec![
+            "Helvetica Neue".into(),
+            "Hiragino Sans".into(),
+            "Hiragino Mincho ProN".into(),
+            "IPAmj明朝".into(),
+            "Source Han Serif".into(),
+            "Times New Roman".into(),
+        ]
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        vec![
+            "Helvetica Neue".into(),
+            "Noto Sans".into(),
+            "DejaVu Sans".into(),
+            "Liberation Sans".into(),
+            "Times New Roman".into(),
+        ]
+    }
+}
+
+/// 起動引数から開くべきファイルを列挙する（共用パーサー）。
 ///
 /// - `-psn_0_1234`（LaunchServices が付ける）や `--flag` 自体は除外
 /// - 値を取るフラグの直後の値も除外
 /// - 存在するファイルだけを、指定順で返す（重複は除去）
-pub fn startup_paths() -> Vec<PathBuf> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn startup_paths_from(args: &[String]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     let mut skip_next = false;
     for a in args {
@@ -239,12 +293,18 @@ pub fn startup_paths() -> Vec<PathBuf> {
             skip_next = !a.contains('=') && VALUE_FLAGS.contains(&a.as_str());
             continue;
         }
-        let p = PathBuf::from(&a);
+        let p = PathBuf::from(a);
         if p.is_file() && !out.contains(&p) {
             out.push(p);
         }
     }
     out
+}
+
+/// 起動引数から開くべきファイルを列挙する（環境引数版）。
+pub fn startup_paths() -> Vec<PathBuf> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    startup_paths_from(&args)
 }
 
 pub fn screenshot_args() -> Option<ScreenshotArgs> {
@@ -477,7 +537,25 @@ pub fn reveal_path(state: State<'_, AppState>, path: String) -> Result<(), Strin
         }
         Ok(())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        // explorer.exe /select,"<full path>"
+        // Explorer は非ゼロ終了コードを返すことがあるが、起動できていれば成功とみなす
+        use std::os::windows::process::CommandExt;
+        let full_path = if p.is_absolute() {
+            p.clone()
+        } else {
+            std::env::current_dir()
+                .map(|d| d.join(&p))
+                .unwrap_or_else(|_| p.clone())
+        };
+        let _ = std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{}\"", full_path.display()))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     {
         open::that(path).map_err(|e| e.to_string())
     }
@@ -604,6 +682,7 @@ pub fn open_themes_dir() -> Result<(), String> {
     open::that(dir).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "macos")]
 fn merge_pdfs(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, String> {
     let mut out = lopdf::Document::with_version("1.5");
     let mut page_ids: Vec<lopdf::ObjectId> = Vec::new();
@@ -655,6 +734,10 @@ pub async fn export_pdf(
     page_w: f64,
     page_h: f64,
     pages: u32,
+    margin_top: Option<f64>,
+    margin_bottom: Option<f64>,
+    margin_left: Option<f64>,
+    margin_right: Option<f64>,
 ) -> Result<u64, String> {
     let target = PathBuf::from(&path);
     let selftest = std::env::args().any(|a| a == "--selftest" || a == "--export-pdf");
@@ -708,9 +791,175 @@ pub async fn export_pdf(
         #[allow(clippy::needless_return)]
         return Ok(merged.len() as u64);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        let _ = (&state, &window, page_w, page_h);
+        use std::os::windows::ffi::OsStrExt;
+        use std::sync::mpsc;
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE,
+            COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, ICoreWebView2_7, ICoreWebView2Environment6,
+            ICoreWebView2PrintSettings,
+        };
+        use webview2_com::PrintToPdfCompletedHandler;
+        use windows::core::{Interface, PCWSTR};
+
+        // Resolve absolute path
+        let abs_path = if target.is_absolute() {
+            target.clone()
+        } else {
+            std::env::current_dir()
+                .map(|d| d.join(&target))
+                .unwrap_or_else(|_| target.clone())
+        };
+        let abs_path_wide: Vec<u16> = abs_path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+
+        // Default margins 0.79in (~20mm) when not provided
+        let mt = margin_top.unwrap_or(0.79);
+        let mb = margin_bottom.unwrap_or(0.79);
+        let ml = margin_left.unwrap_or(0.79);
+        let mr = margin_right.unwrap_or(0.79);
+
+        let (tx, rx) = mpsc::channel::<Result<bool, String>>();
+
+        window
+            .with_webview(move |wv| {
+                let controller = wv.controller();
+                let core_webview2 = unsafe { match controller.CoreWebView2() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("CoreWebView2 取得失敗: {}", e)));
+                        return;
+                    }
+                }};
+
+                // Cast to ICoreWebView2_7 first (has Environment via deref to ICoreWebView2_2)
+                let webview2_7: ICoreWebView2_7 = match core_webview2.cast() {
+                    Ok(w) => w,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("ICoreWebView2_7 キャスト失敗: {}", e)));
+                        return;
+                    }
+                };
+
+                // Get environment from CoreWebView2_7 to create print settings
+                let environment = unsafe { match webview2_7.Environment() {
+                    Ok(env) => env,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("Environment 取得失敗: {}", e)));
+                        return;
+                    }
+                }};
+
+                // Cast to ICoreWebView2Environment6 for CreatePrintSettings
+                let env6: ICoreWebView2Environment6 = match environment.cast() {
+                    Ok(e) => e,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("ICoreWebView2Environment6 キャスト失敗: {}", e)));
+                        return;
+                    }
+                };
+
+                // Create print settings
+                let print_settings: ICoreWebView2PrintSettings = unsafe { match env6.CreatePrintSettings() {
+                    Ok(s) => s,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("CreatePrintSettings 失敗: {}", e)));
+                        return;
+                    }
+                }};
+
+                // Configure print settings
+                // Orientation: 0 = portrait, 1 = landscape (COREWEBVIEW2_PRINT_ORIENTATION)
+                let orientation = if page_w > page_h {
+                    COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE
+                } else {
+                    COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT
+                };
+                // Convert px (96 DPI) to inches
+                let page_width_in = page_w / 96.0;
+                let page_height_in = page_h / 96.0;
+
+                unsafe {
+                    if let Err(e) = print_settings.SetOrientation(orientation) {
+                        let _ = tx.send(Err(format!("SetOrientation 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetPageWidth(page_width_in) {
+                        let _ = tx.send(Err(format!("SetPageWidth 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetPageHeight(page_height_in) {
+                        let _ = tx.send(Err(format!("SetPageHeight 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetMarginTop(mt) {
+                        let _ = tx.send(Err(format!("SetMarginTop 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetMarginBottom(mb) {
+                        let _ = tx.send(Err(format!("SetMarginBottom 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetMarginLeft(ml) {
+                        let _ = tx.send(Err(format!("SetMarginLeft 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetMarginRight(mr) {
+                        let _ = tx.send(Err(format!("SetMarginRight 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetShouldPrintBackgrounds(true) {
+                        let _ = tx.send(Err(format!("SetShouldPrintBackgrounds 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetShouldPrintHeaderAndFooter(false) {
+                        let _ = tx.send(Err(format!("SetShouldPrintHeaderAndFooter 失敗: {}", e)));
+                        return;
+                    }
+                    if let Err(e) = print_settings.SetScaleFactor(1.0) {
+                        let _ = tx.send(Err(format!("SetScaleFactor 失敗: {}", e)));
+                        return;
+                    }
+                }
+
+                // Create completion handler using the macro-generated create method
+                // Signature: FnOnce(Result<(), windows::core::Error>, bool) -> Result<(), windows::core::Error>
+                let tx_clone = tx.clone();
+                let handler = PrintToPdfCompletedHandler::create(Box::new(move |hr_result: Result<(), windows::core::Error>, success: bool| {
+                    if hr_result.is_ok() && success {
+                        let _ = tx_clone.send(Ok(true));
+                    } else {
+                        let err_msg = match hr_result {
+                            Err(e) => format!("PrintToPdf 失敗: HRESULT={:08X}", e.code().0),
+                            Ok(_) => "PrintToPdf 失敗: unknown error".to_string(),
+                        };
+                        let _ = tx_clone.send(Err(err_msg));
+                    }
+                    Ok(())
+                }));
+
+                // Call PrintToPdf with wide string path
+                let path_pcwstr = PCWSTR(abs_path_wide.as_ptr());
+                unsafe {
+                    if let Err(e) = webview2_7.PrintToPdf(path_pcwstr, &print_settings, &handler) {
+                        let _ = tx.send(Err(format!("PrintToPdf 呼び出し失敗: {}", e)));
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+
+        // Wait for completion (async command, so we can await)
+        let _result = rx
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .map_err(|_| "PrintToPdf がタイムアウトしました".to_string())??;
+
+        // Return file size
+        let metadata = std::fs::metadata(&abs_path).map_err(|e| e.to_string())?;
+        Ok(metadata.len())
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let _ = (&state, &window, page_w, page_h, &margin_top, &margin_bottom, &margin_left, &margin_right);
         Err("このプラットフォームでは未対応です".into())
     }
 }
@@ -808,6 +1057,19 @@ pub fn take_screenshot(app: AppHandle, output: String) -> Result<(), String> {
 #[tauri::command]
 pub fn system_theme_dark() -> bool {
     dark_now()
+}
+
+/// Windows の「既定のアプリ」設定画面を開く。
+/// `ms-settings:defaultapps?registeredAppUser=MDViewerPro` を試し、
+/// 失敗したら `ms-settings:defaultapps` にフォールバックする。
+#[tauri::command]
+pub fn open_default_apps_settings() -> Result<(), String> {
+    // 最初にアプリ固有の URI スキームを試す
+    if open::that("ms-settings:defaultapps?registeredAppUser=MDViewerPro").is_ok() {
+        return Ok(());
+    }
+    // フォールバック: 汎用の既定のアプリ設定
+    open::that("ms-settings:defaultapps").map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1027,5 +1289,71 @@ mod window_tests {
         let m = (-1920.0, 0.0, 1920.0, 1080.0);
         assert!(rect_contains_point(m, -1800.0, 100.0));
         assert!(!rect_contains_point(m, 10.0, 100.0));
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn startup_paths_filters_flags_and_duplicates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f1 = tmp.path().join("a.md");
+        let f2 = tmp.path().join("b.md");
+        fs::write(&f1, "a").unwrap();
+        fs::write(&f2, "b").unwrap();
+
+        let args = vec![
+            "app".into(),
+            "--screenshot".into(),
+            "out.png".into(),
+            f1.to_string_lossy().to_string(),
+            "--export-pdf".into(),
+            "in.md".into(),
+            "out.pdf".into(),
+            f2.to_string_lossy().to_string(),
+            f1.to_string_lossy().to_string(), // 重複
+            "--flag=value".into(),
+            "not_a_file.txt".into(),
+        ];
+        let paths = startup_paths_from(&args);
+        assert_eq!(paths.len(), 2);
+        assert_eq!(paths[0], f1);
+        assert_eq!(paths[1], f2);
+    }
+
+    #[test]
+    fn startup_paths_ignores_missing_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f1 = tmp.path().join("exists.md");
+        fs::write(&f1, "x").unwrap();
+        let missing = tmp.path().join("missing.md");
+
+        let args = vec![
+            "app".into(),
+            f1.to_string_lossy().to_string(),
+            missing.to_string_lossy().to_string(),
+        ];
+        let paths = startup_paths_from(&args);
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0], f1);
+    }
+
+    #[test]
+    fn startup_paths_handles_flag_equals_form() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f1 = tmp.path().join("a.md");
+        fs::write(&f1, "a").unwrap();
+
+        let args = vec![
+            "app".into(),
+            "--theme=dark".into(),
+            f1.to_string_lossy().to_string(),
+        ];
+        let paths = startup_paths_from(&args);
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0], f1);
     }
 }

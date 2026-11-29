@@ -30,9 +30,12 @@
     "active": false,
     "targets": [
       "app",
-      "dmg"
+      "dmg",
+      "nsis"
     ],
     "icon": [
+      "icons/icon.ico",
+      "icons/icon.png",
       "icons/icon.icns"
     ],
     "macOS": {

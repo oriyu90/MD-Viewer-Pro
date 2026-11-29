@@ -11,12 +11,15 @@
   --btn-active-fg: #fff;   --select: #1a3a5c;     --code-fg: #e06c75;
   --row-even: #0d0d0d;     --sep: #2a2a2a;
   --ui-font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
-             "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+             "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Segoe UI",
+             "Noto Sans JP", sans-serif;
   --doc-font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
-              "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+              "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Segoe UI",
+              "Noto Sans JP", sans-serif;
   --editor-font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
-                 "Hiragino Kaku Gothic ProN", "Noto Sans JP", "SF Mono", Menlo, Monaco, monospace;
-  --mono: "SF Mono", ui-monospace, Menlo, Monaco, monospace;
+                 "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Segoe UI",
+                 "Noto Sans JP", "SF Mono", Menlo, Monaco, "Consolas", monospace;
+  --mono: "SF Mono", ui-monospace, Menlo, Monaco, "Consolas", monospace;
   --doc-size: 16px;
   /* 本文の太さ。bold-mode（設定の「テキスト太字強調」）で上書きする。
      OFF でも strong は本文より明確に太くする（β3.0 の 700 は 600 と区別しづらかった）。 */
@@ -717,7 +720,7 @@ mark.find-hit.active { background: var(--accent); color: #fff; }
 @page { size: A4; margin: 0; }
 
 @media print {
-  html, body { background: #fff !important; color: #111 !important; height: auto; overflow: visible; }
+  html, body { background: #fff !important; color: #111 !important; height: auto; overflow: visible; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   #main-toolbar, #fmt-toolbar, #toc-panel, #clip-panel, #editor-pane, #doc-kind-hint,
   .drop-overlay, .toast, .copy-btn { display: none !important; }
   #app, #workspace, #preview-pane, .doc-scroll {
@@ -737,6 +740,9 @@ mark.find-hit.active { background: var(--accent); color: #fff; }
   .markdown-body img, .markdown-body pre.mermaid { break-inside: avoid; }
   .markdown-body h1, .markdown-body h2, .markdown-body h3 { break-after: avoid; }
   .markdown-body a { color: #1a5fa0 !important; }
+  /* WebView2 PrintToPdf は @media print を使用するため、PDF 用スペーサーは非表示にする。
+     macOS の WKWebView createPDF では @media print を使わないため影響なし。 */
+  .pdf-spacer { display: none !important; }
 }
 
 /* PDF書き出し中のレイアウト解除 (WKWebView createPDF 用) */

@@ -1,8 +1,9 @@
 //! アプリ状態・設定・クリップボード・単一インスタンス。
 
-use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
+#[cfg(target_os = "macos")]
+use std::io::{Read, Write};
 use mdv_core::settings::{self, Settings};
 
 pub const MAX_CLIPS: usize = 200;
@@ -141,6 +142,7 @@ pub fn load_fonts() -> Vec<String> {
 // ── 単一インスタンス（macOS / Unix） ─────────────────────────────
 
 /// 転送メッセージの上限。壊れたクライアントで無制限にメモリを確保しない。
+#[cfg(target_os = "macos")]
 const MAX_MSG_BYTES: u64 = 64 * 1024;
 
 #[cfg(target_os = "macos")]
@@ -149,6 +151,7 @@ fn sock_path() -> PathBuf {
 }
 
 /// 既存インスタンスへ送る内容。`path` が無ければ「起動要求（前面化）」。
+#[cfg(target_os = "macos")]
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 struct InstanceMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -159,6 +162,7 @@ struct InstanceMessage {
 ///
 /// 新形式は JSON（`{"path": "..."}` / `{}`）。旧形式（生のパス文字列）も
 /// そのまま受け付ける（β3.0 以前のプロセスと混在しても壊れない）。
+#[cfg(target_os = "macos")]
 fn parse_instance_message(text: &str) -> InstanceMessage {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -253,18 +257,17 @@ pub fn focus_app() {
     ns_app.activateIgnoringOtherApps(true);
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Windows: Tauri の `set_focus` で前面化するため追加処理は不要。
+#[cfg(target_os = "windows")]
 pub fn focus_app() {}
 
-#[cfg(not(target_os = "macos"))]
-pub fn forward_to_running_instance(_path: &Option<PathBuf>) -> bool {
-    false
-}
+/// 非 macOS/Windows では何もしない。
+#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+pub fn focus_app() {}
 
-#[cfg(not(target_os = "macos"))]
-pub fn start_instance_listener(_app: tauri::AppHandle) {}
-
-#[cfg(test)]
+// 単一インスタンスは Windows では `tauri-plugin-single-instance` が担うため、
+// Unix ソケット実装とそのテストは macOS のみでコンパイルする。
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 

@@ -71,7 +71,7 @@ impl Default for Settings {
             lang: "ja".into(),
             theme: "dark".into(),
             accent_color: String::new(),
-            font_family: "Helvetica Neue".into(),
+            font_family: default_font_family(),
             font_size: 16,
             scale_idx: 2,
             page_mode: "free".into(),
@@ -93,6 +93,17 @@ impl Default for Settings {
             window_geometry: String::new(),
         }
     }
+}
+
+/// プラットフォーム別の既定フォント。
+#[cfg(target_os = "windows")]
+fn default_font_family() -> String {
+    "Yu Gothic UI".into()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn default_font_family() -> String {
+    "Helvetica Neue".into()
 }
 
 /// A4 プレビューのズーム倍率の範囲。UI（app.js）と同じ値にする。
@@ -162,16 +173,111 @@ impl Settings {
     }
 }
 
-/// 設定ディレクトリ。旧アプリと同じ `~/.mdviewer` を使う（移行のため）。
+/// 設定ディレクトリ。
+/// Windows: `%APPDATA%\MDViewerPro`
+/// 非Windows: `~/.mdviewer`（旧アプリとの互換のため）
 pub fn settings_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            return PathBuf::from(appdata).join("MDViewerPro");
+        }
+        // フォールバック: ホームディレクトリ
+        dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".mdviewer")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".mdviewer")
+    }
+}
+
+/// 旧設定ディレクトリ（`~/.mdviewer`）。
+/// Windows で新ディレクトリが存在せず、旧ディレクトリが存在する場合に移行対象となる。
+#[cfg(target_os = "windows")]
+fn legacy_settings_dir() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".mdviewer")
+}
+
+/// Windows での設定移行を一度だけ行う。
+/// 新ディレクトリが存在せず、旧ディレクトリが存在する場合、
+/// 設定ファイル・クリップボード・テーマ・フォントを再帰的にコピーする。
+/// 失敗しても既定値で起動できるようエラーは握り潰す。旧ディレクトリは削除しない。
+#[cfg(target_os = "windows")]
+fn migrate_legacy_settings_once() {
+    use std::fs;
+
+    let new_dir = settings_dir();
+    let legacy_dir = legacy_settings_dir();
+
+    // 新ディレクトリが既に存在する場合は移行不要
+    if new_dir.exists() {
+        return;
+    }
+    // 旧ディレクトリが存在しない場合も移行不要
+    if !legacy_dir.exists() {
+        return;
+    }
+
+    // 移行対象のファイル/ディレクトリ
+    const MIGRATE_TARGETS: &[&str] = &[
+        "settings.json",
+        "clipboard.json",
+        "themes",
+        "fonts",
+    ];
+
+    // 新ディレクトリを作成
+    let _ = fs::create_dir_all(&new_dir);
+
+    for target in MIGRATE_TARGETS {
+        let src = legacy_dir.join(target);
+        let dst = new_dir.join(target);
+        if !src.exists() {
+            continue;
+        }
+        if src.is_dir() {
+            // ディレクトリの場合は再帰コピー
+            let _ = copy_dir_recursive(&src, &dst);
+        } else {
+            // ファイルの場合は単純コピー
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+}
+
+/// 再帰的にディレクトリをコピーするヘルパー。
+/// エラーは無視する（呼び出し側で握り潰す）。
+#[cfg(target_os = "windows")]
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use std::fs;
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        if src_path.is_dir() {
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            fs::copy(&src_path, &dst_path)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn settings_path() -> PathBuf {
     settings_dir().join("settings.json")
 }
 
-/// 読み込み。壊れていれば既定値 + 退避。
+/// 公開用の設定読み込み。Windows では初回起動時に移行を試みる。
+pub fn load() -> Settings {
+    #[cfg(target_os = "windows")]
+    {
+        migrate_legacy_settings_once();
+    }
+    load_from(&settings_path())
+}
+
+/// 読み込み（パス指定版）。壊れていれば既定値 + 退避。
 pub fn load_from(path: &Path) -> Settings {
     match fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str::<Settings>(&text) {
@@ -187,10 +293,6 @@ pub fn load_from(path: &Path) -> Settings {
         },
         Err(_) => Settings::default(),
     }
-}
-
-pub fn load() -> Settings {
-    load_from(&settings_path())
 }
 
 /// 原子的保存（tmp → fsync → rename）。
@@ -367,5 +469,39 @@ mod tests {
         assert_eq!(s.font_size, 18);
         assert_eq!(s.margins, [5, 5, 5, 5]);
         assert_eq!(s.preview_zoom, 1.0);
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn migrate_legacy_settings_recursive_copy() {
+        // 移行ヘルパーの動作確認：旧ディレクトリから新ディレクトリへ再帰コピー。
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy = tmp.path().join("legacy");
+        let new = tmp.path().join("new");
+        fs::create_dir_all(legacy.join("themes")).unwrap();
+        fs::create_dir_all(legacy.join("fonts")).unwrap();
+        fs::write(legacy.join("settings.json"), r#"{"lang":"en"}"#).unwrap();
+        fs::write(legacy.join("clipboard.json"), r#"["a","b"]"#).unwrap();
+        fs::write(legacy.join("themes").join("custom.json"), r#"{"name":"custom"}"#).unwrap();
+        fs::write(legacy.join("fonts").join("Custom_Font.ttf"), b"fake font").unwrap();
+
+        // copy_dir_recursive を直接テスト
+        copy_dir_recursive(&legacy, &new).unwrap();
+
+        assert!(new.join("settings.json").exists());
+        assert!(new.join("clipboard.json").exists());
+        assert!(new.join("themes").join("custom.json").exists());
+        assert!(new.join("fonts").join("Custom_Font.ttf").exists());
+
+        // 内容確認
+        let s: Settings = serde_json::from_str(&fs::read_to_string(new.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(s.lang, "en");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn windows_default_font_is_yu_gothic_ui() {
+        let s = Settings::default();
+        assert_eq!(s.font_family, "Yu Gothic UI");
     }
 }

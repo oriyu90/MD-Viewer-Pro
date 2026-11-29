@@ -13,11 +13,57 @@ fn selftest_mode() -> bool {
 }
 
 fn main() {
+    // Windows: AppUserModelID を早期に設定（タスクバーでのグループ分け・ジャンプリスト用）
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+        use windows::core::PCWSTR;
+        let app_user_model_id = "Yuki_Orita.MDViewerPro\0";
+        let wide: Vec<u16> = app_user_model_id.encode_utf16().collect();
+        unsafe {
+            let _ = SetCurrentProcessExplicitAppUserModelID(PCWSTR(wide.as_ptr()));
+        }
+    }
+
     commands::mark_start();
     let initial_paths = commands::startup_paths();
+    #[cfg(target_os = "macos")]
     let initial = initial_paths.first().cloned();
 
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+
+    // Windows: tauri-plugin-single-instance を最初のプラグインとして登録
+    #[cfg(target_os = "windows")]
+    {
+        use tauri_plugin_single_instance::Builder as SingleInstanceBuilder;
+        builder = builder.plugin(
+            SingleInstanceBuilder::new()
+                .callback(|app, argv, _cwd| {
+                    // argv[0] は実行ファイルパス。共通パーサでフラグ除外・重複排除。
+                    let paths = if argv.is_empty() {
+                        Vec::new()
+                    } else {
+                        commands::startup_paths_from(&argv[1..])
+                    };
+
+                    let handle = app.clone();
+                    let st = handle.state::<AppState>();
+
+                    for path in paths {
+                        let path_str = path.to_string_lossy().to_string();
+                        if st.offer_path(path_str.clone()) {
+                            let _ = handle.emit("open-path", path_str);
+                        }
+                    }
+
+                    // 既存ウィンドウを表示・前面化・フォーカス
+                    state::activate_main_window(&handle);
+                })
+                .build()
+        );
+    }
+
+    let app = builder
         .manage(AppState::new())
         .setup(move |app| {
             menu::install(app.handle())?;
@@ -137,6 +183,7 @@ fn main() {
             commands::selftest_resize,
             commands::palette_for_theme,
             commands::take_screenshot,
+            commands::open_default_apps_settings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building MD Viewer Pro");

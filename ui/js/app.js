@@ -137,10 +137,13 @@ function applyPalette(boot) {
   document.body.dataset.theme = boot.dark ? "dark" : "light";
 }
 
-/* v1.5.3 と同じフォールバック列。UI・本文で同じ設定フォントを共有する。 */
+/* v1.5.3 と同じフォールバック列。UI・本文で同じ設定フォントを共有する。
+   Windows 用フォントを追加（macOS は無害）。 */
 const DOC_FONT_FALLBACK = [
   '"Helvetica Neue"', "-apple-system", "BlinkMacSystemFont",
-  '"Hiragino Sans"', '"Hiragino Kaku Gothic ProN"', '"Noto Sans JP"', "sans-serif",
+  '"Hiragino Sans"', '"Hiragino Kaku Gothic ProN"',
+  '"Yu Gothic UI"', '"Yu Gothic"', '"Meiryo UI"', '"Segoe UI"',
+  '"Noto Sans JP"', "sans-serif",
 ];
 const DEFAULT_FONT_FAMILIES = ["Helvetica Neue", "-apple-system", "system-ui", ""];
 
@@ -155,7 +158,7 @@ function editorFontStack(family) {
   const fam = String(family || "").replace(/["\\]/g, "").trim();
   const monoish = /mono|code|courier|menlo|consolas|monaco|fixed|terminal/i.test(fam);
   const first = monoish ? `"${fam}"` : '"SF Mono"';
-  return `${first}, ui-monospace, Menlo, Monaco, "Courier New", monospace`;
+  return `${first}, ui-monospace, Menlo, Monaco, "Courier New", Consolas, monospace`;
 }
 
 /* A4 の自然サイズ（96dpi）とプレビューズーム範囲。Rust 側と値を合わせる。 */
@@ -1101,16 +1104,41 @@ async function runPdfExport(path) {
   const mm = s.pdf_margins || [20, 20, 20, 20];
   const pad = mm.map((v) => Math.round(v * 96 / 25.4));
   const doc = $("#doc");
+  const isWindows = state.boot?.platform === "windows";
   try {
     await raf2();
-    doc.style.padding = `${pad[0]}px ${pad[1]}px ${pad[2]}px ${pad[3]}px`;
-    doc.style.width = `${pageW}px`;
-    paginateForPdf(pageH);
-    await raf2();
-    const pages = Math.max(1, Math.round(doc.scrollHeight / pageH));
-    const bytes = await invoke("export_pdf", { path, pageW, pageH, pages });
-    toast(`${t("saved", "保存しました")} (${Math.round(bytes / 1024)} KB / ${pages}p)`);
-    return bytes;
+    if (isWindows) {
+      // Windows: WebView2 PrintToPdf handles pagination and margins natively.
+      // Do not add .pdf-spacer or set inline padding/width.
+      // Convert margins from mm to inches for PrintSettings.
+      const marginTop = mm[0] / 25.4;
+      const marginRight = mm[1] / 25.4;
+      const marginBottom = mm[2] / 25.4;
+      const marginLeft = mm[3] / 25.4;
+      const pages = Math.max(1, Math.round(doc.scrollHeight / pageH));
+      const bytes = await invoke("export_pdf", {
+        path,
+        pageW,
+        pageH,
+        pages,
+        marginTop,
+        marginBottom,
+        marginLeft,
+        marginRight,
+      });
+      toast(`${t("saved", "保存しました")} (${Math.round(bytes / 1024)} KB / ${pages}p)`);
+      return bytes;
+    } else {
+      // macOS (and others): existing WKWebView pagination path.
+      doc.style.padding = `${pad[0]}px ${pad[1]}px ${pad[2]}px ${pad[3]}px`;
+      doc.style.width = `${pageW}px`;
+      paginateForPdf(pageH);
+      await raf2();
+      const pages = Math.max(1, Math.round(doc.scrollHeight / pageH));
+      const bytes = await invoke("export_pdf", { path, pageW, pageH, pages });
+      toast(`${t("saved", "保存しました")} (${Math.round(bytes / 1024)} KB / ${pages}p)`);
+      return bytes;
+    }
   } finally {
     doc.style.padding = "";
     doc.style.width = "";
@@ -1633,6 +1661,9 @@ function wire() {
     "zoom-in": () => changeScale(1),
     "zoom-out": () => changeScale(-1),
     "zoom-reset": () => changeScale(0, true),
+    "default-apps": () => invoke("open_default_apps_settings").catch((e) => toast(String(e))),
+    "about": () => invoke("open_external", { url: "https://studio-rizi.pages.dev/projects/md-viewer-pro/" }),
+    "github": () => invoke("open_external", { url: "https://github.com/oriyu90/MD-Viewer-Pro" }),
     
   };
   listen("menu", (e) => {

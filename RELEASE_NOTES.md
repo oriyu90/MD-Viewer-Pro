@@ -1,29 +1,86 @@
-# Release notes
+# Release Notes / 更新履歴
 
-## プレリリース表記
+## v2.0.0 (2026-11-29)
 
-| 表示 | バージョン | 内容 |
-|---|---|---|
-| α0.1 | alpha.0.1 | 初回プレビュー |
-| β1.0 | beta.1.0 | 機能完成 |
-| β1.1 | beta.1.1 | v1.5.3 デザイン整合 |
-| β2.0 | beta.2.0 | MD編集 / TXT編集 の分離 |
-| β2.1 | beta.2.1 | v1.5.3 のツールバー / ダイアログ形状 |
-| β3.0 | beta.3.0 | 白文字・太字・表ボタン・目次 |
-| β4.0 | beta.4.0 | 標準アプリ対応 / TXT 保存維持 / ツールバー縦幅 |
+### 日本語
 
+#### Windows版 v2.0.0 を追加
+
+- **Rust + Tauri 2 への全面書き換え** 完了。macOS版 v2.0.0 と同一コードベース。
+- Windows 10/11 (x64) 向け配布物を同一リリース (v2.0.0) に追加:
+  - `MDViewerPro-2.0.0-win64-Setup.exe`（GUIインストーラー・推奨）
+    - 日本語/English ウィザード、per-user インストール (`%LOCALAPPDATA%\Programs\MDViewerPro`)
+    - 管理者権限不要、スタートメニュー登録（標準）、デスクトップショートカット（任意）
+    - `.md` 関連付けの登録は既定 ON（ただし既定のアプリは変更しません）、アンインストーラー同梱
+  - `MDViewerPro-2.0.0-win64-portable.zip`（ポータブル・インストール不要）
+    - 展開して `MDViewerPro.exe` を実行
+    - 関連付けが必要な場合のみ `windows\register_assoc.ps1` / `unregister_assoc.ps1` を実行
+- 対応機能（Windows）:
+  - MD/TXT/YAML 閲覧・編集、リアルタイムプレビュー
+  - LaTeX 数式、Mermaid ダイアグラム、目次(TOC)パネル
+  - テーマ・カスタムフォント・テーマ色（アクセントカラー）
+  - クリップボードパネル、A4文書/フリー表示、ズーム
+  - PDF書き出し (WebView2印刷)、HTML書き出し、印刷
+  - シングルインスタンス、Explorerで表示、システム ライト/ダークテーマ追従
+- **動作要件**: Windows 10 (1809以降) / Windows 11 x64、**WebView2 Evergreen Runtime 必須**
+  - Windows 11 は標準搭載。Windows 10 は事前に Evergreen ランタイムを導入してください
+    （未導入の場合、インストーラーがダウンロード先を案内します）
+- **署名なし配布**: Authenticode証明書なし。SmartScreen（「WindowsによってPCが保護されました」）が出ます。
+  「詳細情報」→「実行」で起動してください。ZIP版は `Unblock-File` でブロック解除推奨。
+- **自動更新なし**: 更新は GitHub Releases ページから手動で。
+- アンインストール: 「設定 → アプリ → インストールされているアプリ」または「コントロール パネル → プログラムと機能」。
+  設定 (`%APPDATA%\MDViewerPro`) は残る。
+- macOS版 v2.0.0 (DMG) は変更なく同一リリースに併載されています。
+
+#### macOS版 v2.0.0 (Apple Silicon)
+
+- Rust + Tauri 2 への全面書き換え完了。
+- 既存機能のすべてを維持（閲覧/MD編集/TXT編集、LaTeX、Mermaid、YAML、A4/フリー、テーマ、フォント、クリップボード、PDF/HTML書き出し等）。
+- ad-hoc署名・未公証。初回起動は README「初回起動について」の手順（`xattr -cr`）で。
+
+### English
+
+#### Windows v2.0.0 added
+
+- **Complete rewrite in Rust + Tauri 2**. Same codebase as macOS v2.0.0.
+- Windows 10/11 (x64) assets added to the same v2.0.0 release:
+  - `MDViewerPro-2.0.0-win64-Setup.exe` (GUI installer, recommended)
+    - Japanese/English wizard, per-user install to `%LOCALAPPDATA%\Programs\MDViewerPro`
+    - No admin rights, Start Menu (default), optional desktop shortcut
+    - `.md` file association registration is on by default (it never changes your existing default app), uninstaller included
+  - `MDViewerPro-2.0.0-win64-portable.zip` (portable, no install required)
+    - Extract and run `MDViewerPro.exe`
+    - Run `windows\register_assoc.ps1` / `unregister_assoc.ps1` only if you want Open-with integration
+- Supported features (Windows):
+  - MD/TXT/YAML view & edit, live preview
+  - LaTeX math, Mermaid diagrams, TOC panel
+  - Themes, custom fonts, accent color
+  - Clipboard panel, A4/Free page, zoom
+  - PDF export (WebView2 print), HTML export, print
+  - Single instance, reveal in Explorer, system light/dark theme follow
+- **Requirements**: Windows 10 (1809+) / Windows 11 x64, **WebView2 Evergreen Runtime required**
+  - Included on Windows 11; on Windows 10 install the Evergreen runtime first
+    (the installer shows the official download link if it is missing)
+- **Unsigned distribution**: No Authenticode certificate. SmartScreen ("Windows protected your PC") appears.
+  Choose "More info" → "Run anyway". For ZIP, run `Unblock-File` before extracting.
+- **No auto-update**: Manual download from GitHub Releases.
+- Uninstall: Settings → Apps → Installed apps, or Control Panel → Programs and Features.
+  Settings in `%APPDATA%\MDViewerPro` are preserved.
+- macOS v2.0.0 (DMG) remains unchanged in the same release.
+
+#### macOS v2.0.0 (Apple Silicon)
+
+- Complete rewrite in Rust + Tauri 2.
+- All existing features preserved.
+- Ad-hoc signed, not notarized. First launch requires `xattr -cr` (see README "First Launch").
+
+---
 
 ## v26.4.0 — 標準アプリ対応・TXT 保存の維持・ツールバー縦幅（β4.0）
 
-- **標準アプリ**: Info.plist の書類型を Markdown（Owner/Editor）/ Plain Text（Alternate/Editor）/
-  YAML（Alternate/Viewer）に分割し、`net.daringfireball.markdown` の UTI を宣言。
-  Finder・`open`・ダブルクリックで確実に開くよう、起動直後に届くパスを
-  UI 準備完了まで保持してから流す（β3.0 までは取りこぼしていた）。
-  Dock 再クリックで前面化、既存インスタンスへの転送も前面化する。
-- **TXT 保存**: `.txt` を開いて書式ツールバーを使わなければ、保存も `.txt` のまま。
-  Markdown 記法を追加した場合だけ `.md` への変換を確認する。
-- **ツールバー縦幅**: 従来の 0.9 倍を基準に、ウィンドウ縦幅に応じて 1.0〜0.8 倍。
-  幅の段階変化は 180ms で滑らかに補間する。
+- **標準アプリ**: Info.plist の書類型を Markdown（Owner/Editor）/ Plain Text（Alternate/Editor）/ YAML（Alternate/Viewer）に分割し、`net.daringfireball.markdown` の UTI を宣言。Finder・`open`・ダブルクリックで確実に開くよう、起動直後に届くパスを UI 準備完了まで保持してから流す（β3.0 までは取りこぼしていた）。Dock 再クリックで前面化、既存インスタンスへの転送も前面化する。
+- **TXT 保存**: `.txt` を開いて書式ツールバーを使わなければ、保存も `.txt` のまま。Markdown 記法を追加した場合だけ `.md` への変換を確認する。
+- **ツールバー縦幅**: 従来の 0.9 倍を基準に、ウィンドウ縦幅に応じて 1.0〜0.8 倍。幅の段階変化は 180ms で滑らかに補間する。
 - **多言語**: i18n を 186 キーに拡充し、画面に残っていた未翻訳の日本語を解消。
 - 検証: 単体テスト 34 件 / clippy 警告 0 / 実 WebView セルフテスト（6 サイズの高さ実測）。
 
@@ -82,22 +139,17 @@ v26.0.1 で未実装だった機能を補完し、UI を実機スナップショ
 
 v26.0.1 — Rust rewrite (pre-release)
 
-First release of the Rust/Tauri 2 line. The v1.5.x Python application remains the
-previous stable line.
+First release of the Rust/Tauri 2 line. The v1.5.x Python application remains the previous stable line.
 
 ### Highlights
 
-- Full rewrite of the document engine in Rust (`mdv-core`): parsing, sanitization,
-  settings, themes and file I/O no longer depend on Python or Qt.
-- Native macOS window, menu bar, file associations, Finder "Open With", single
-  instance and window-state restoration.
+- Full rewrite of the document engine in Rust (`mdv-core`): parsing, sanitization, settings, themes and file I/O no longer depend on Python or Qt.
+- Native macOS window, menu bar, file associations, Finder "Open With", single instance and window-state restoration.
 - Offline KaTeX math and Mermaid diagrams, bundled with the app.
 - In-page search (Cmd+F) with highlight and next/previous navigation.
-- Source-of-truth editing: the Markdown source is never reconstructed from HTML, so
-  saving can no longer rewrite or damage the document.
+- Source-of-truth editing: the Markdown source is never reconstructed from HTML, so saving can no longer rewrite or damage the document.
 - Ad-hoc signed, not notarized (same policy as v1.5.x).
-- Security hardening: HTML is sanitized in Rust (ammonia) and file writes are restricted to
-  paths the user explicitly chose in a save/open dialog.
+- Security hardening: HTML is sanitized in Rust (ammonia) and file writes are restricted to paths the user explicitly chose in a save/open dialog.
 
 ### Measured (Apple Silicon, macOS 26.4)
 
@@ -117,6 +169,4 @@ previous stable line.
 
 ### Upgrade notes
 
-Settings are read from the existing `~/.mdviewer/settings.json` (unknown keys are
-ignored, missing keys use defaults). Clipboard phrases are read from
-`~/.mdviewer/clipboard.json`. The Python app can still be used side by side.
+Settings are read from the existing `~/.mdviewer/settings.json` (unknown keys are ignored, missing keys use defaults). Clipboard phrases are read from `~/.mdviewer/clipboard.json`. The Python app can still be used side by side.

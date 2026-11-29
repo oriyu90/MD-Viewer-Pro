@@ -1,0 +1,159 @@
+============================================================
+MD Viewer Pro v2.0.0 — Windows 版 初回起動ガイド
+============================================================
+
+【インストール方法】
+
+▼ インストーラー版（推奨）
+  1. `MDViewerPro-<version>-win64-Setup.exe` をダブルクリックして実行
+  2. 言語（日本語 / English）を選択
+  3. インストール先は「%LOCALAPPDATA%\Programs\MDViewerPro」（ユーザー単位）
+     管理者権限は不要です
+  4. コンポーネント選択：
+     - 本体プログラム（必須）
+     - スタートメニューへのショートカット（既定 ON）
+     - デスクトップへのショートカット（任意）
+     - ファイル関連付けと「既定のアプリ」への登録（既定 ON・推奨）
+       ※ .md を既定のアプリに「強制」設定はしません（Windows の仕様でユーザーが選択）
+  5. インストール完了後、自動的に起動できます
+
+▼ ポータブル版（ZIP）
+  1. `MDViewerPro-<version>-win64-portable.zip` を展開
+  2. フォルダ内の `MDViewerPro.exe` をダブルクリック
+  3. 右クリック → プロパティ →「ブロックの解除」にチェックして「適用」
+     （Web からダウンロードした ZIP は Mark of the Web が付くため）
+  4. ファイル関連付けをする場合は、同梱の `register_assoc.ps1` を右クリック
+     →「PowerShell で実行」
+  5. アンインストールはフォルダを削除するだけ（設定は %APPDATA% に残る）
+
+【SmartScreen 警告について】
+  本アプリはコード署名証明書を持たないため、Windows SmartScreen で
+  「Windows によって PC が保護されました」と表示されることがあります。
+  対処：「詳細情報」→「実行」で起動できます。これは仕様です。
+
+【ファイル関連付け・既定のアプリ設定】
+  インストーラーの「ファイル関連付け」コンポーネントを有効にした場合、
+  またはポータブル版で `register_assoc.ps1` を実行した場合：
+  - .md .markdown .mdown .mkd .txt .yml .yaml が「開くプログラム」に登録されます
+  - Windows の「設定 > アプリ > 既定のアプリ」から MD Viewer Pro を選べます
+  - メニューの「既定のアプリ設定を開く」から直接開けます
+  - 既定アプリへの強制変更はしません（ユーザーが選択）
+
+【アンインストール】
+  - 設定 > アプリ > インストールされているアプリ > MD Viewer Pro > アンインストール
+  - またはコントロールパネル > プログラムと機能 > MD Viewer Pro > アンインストール
+  - サイレント: `uninstall.exe /S`（インストールフォルダ内）
+  - 設定ファイル（%APPDATA%\MDViewerPro）は保持されます
+
+【設定・データの保存先】
+  %APPDATA%\MDViewerPro\
+  ├─ settings.json      （ウィンドウサイズ、テーマ、フォント等）
+  ├─ clipboard.json     （クリップボード履歴）
+  ├─ themes\            （ユーザーテーマ）
+  └─ fonts\             （ユーザーフォント）
+  ※ 旧バージョンの ~/.mdviewer がある場合、初回起動時に自動移行します
+
+【動作環境】
+  - Windows 10 (1809以降) / Windows 11 (x64)
+  - WebView2 Runtime（Windows 11 は標準搭載、Windows 10 は Evergreen 版を別途インストール）
+  - 32ビット版は提供していません
+
+【主な機能】
+  - Markdown / テキスト / YAML の表示・編集
+  - ライブプレビュー（GFM、数式 KaTeX、Mermaid 図表対応）
+  - PDF 書き出し（WebView2 PrintToPdf、A4 サイズ・余白指定）
+  - システムテーマ（ライト/ダーク）自動追従
+  - 単一インスタンス（二重起動時に既存ウィンドウへフォーカス・引数転送）
+  - エクスプローラーで表示、印刷、クリップボード履歴
+  - カスタムテーマ・フォント対応
+
+【既知の制限・注意】
+  - コード署名なし → SmartScreen 警告あり
+  - PDF 書き出しは WebView2 必須（古い WebView2 では失敗する場合あり）
+  - スクリーンショット機能は未実装
+  - Linux/macOS 版とは設定フォルダが別（%APPDATA%\MDViewerPro）
+
+【サポート・情報】
+  Web: https://studio-rizi.pages.dev/projects/md-viewer-pro/
+  GitHub: https://github.com/oriyu90/MD-Viewer-Pro
+  License: MIT (c) 2026 Yuki_Orita
+
+============================================================
+MD Viewer Pro v2.0.0 — Windows First Launch Guide
+============================================================
+
+【Installation】
+
+▼ Installer (Recommended)
+  1. Double-click `MDViewerPro-<version>-win64-Setup.exe`
+  2. Select language (Japanese / English)
+  3. Install location: `%LOCALAPPDATA%\Programs\MDViewerPro` (per-user)
+     No administrator rights required
+  4. Component selection:
+     - Main program (Required)
+     - Start Menu shortcut (Default ON)
+     - Desktop shortcut (Optional)
+     - File associations & Default Apps registration (Default ON, Recommended)
+       * Does NOT force .md as default app (Windows requires user choice)
+  5. App can launch automatically after install
+
+▼ Portable (ZIP)
+  1. Extract `MDViewerPro-<version>-win64-portable.zip`
+  2. Double-click `MDViewerPro.exe` inside the folder
+  3. Right-click → Properties → check "Unblock" → Apply
+     (Downloaded ZIP files have Mark of the Web)
+  4. To register file associations, right-click `register_assoc.ps1`
+     → "Run with PowerShell"
+  5. Uninstall: just delete the folder (settings kept in %APPDATA%)
+
+【SmartScreen Warning】
+  This app is not code-signed. Windows SmartScreen may show
+  "Windows protected your PC".
+  Workaround: Click "More info" → "Run anyway". This is expected.
+
+【File Associations & Default Apps】
+  If you enabled "File associations" in the installer,
+  or ran `register_assoc.ps1` for portable:
+  - .md .markdown .mdown .mkd .txt .yml .yaml appear in "Open with"
+  - Select MD Viewer Pro in Settings > Apps > Default apps
+  - Menu "Open Default Apps settings" opens the page directly
+  - Does NOT force as default app (user must choose)
+
+【Uninstall】
+  - Settings > Apps > Installed apps > MD Viewer Pro > Uninstall
+  - Or Control Panel > Programs and Features > MD Viewer Pro > Uninstall
+  - Silent: `uninstall.exe /S` (in install folder)
+  - Settings (%APPDATA%\MDViewerPro) are preserved
+
+【Settings & Data Location】
+  %APPDATA%\MDViewerPro\
+  ├─ settings.json      (window size, theme, fonts, etc.)
+  ├─ clipboard.json     (clipboard history)
+  ├─ themes\            (user themes)
+  └─ fonts\             (user fonts)
+  * Legacy ~/.mdviewer auto-migrates on first launch if present
+
+【System Requirements】
+  - Windows 10 (1809+) / Windows 11 (x64)
+  - WebView2 Runtime (built-in on Windows 11, install Evergreen on Windows 10)
+  - No 32-bit build provided
+
+【Key Features】
+  - View & edit Markdown / Text / YAML
+  - Live preview (GFM, KaTeX math, Mermaid diagrams)
+  - PDF export (WebView2 PrintToPdf, A4 with margins)
+  - Follows system theme (Light/Dark)
+  - Single instance (focuses existing window, forwards args)
+  - Show in Explorer, Print, Clipboard history
+  - Custom themes & fonts
+
+【Known Limitations】
+  - No code signing → SmartScreen warning
+  - PDF export requires WebView2 (may fail on very old WebView2)
+  - Screenshot feature not implemented
+  - Settings folder differs from Linux/macOS (%APPDATA%\MDViewerPro)
+
+【Support & Info】
+  Web: https://studio-rizi.pages.dev/projects/md-viewer-pro/
+  GitHub: https://github.com/oriyu90/MD-Viewer-Pro
+  License: MIT (c) 2026 Yuki_Orita
