@@ -726,6 +726,8 @@ fn merge_pdfs(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, String> {
 }
 
 /// 表示中のページを A4 相当の矩形で分割キャプチャし、1 つの PDF に結合する。
+/// 余白は WebView2 の PrintSettings に渡すため、macOS では無視される。
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn export_pdf(
     state: State<'_, AppState>,
