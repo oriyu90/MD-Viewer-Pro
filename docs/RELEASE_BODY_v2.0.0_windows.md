@@ -85,11 +85,9 @@ macOS版 `MDViewerPro-2.0.0-macOS.dmg` は変更なく同一リリースに併�
 
 | ファイル | SHA256 |
 |----------|--------|
-| [MDViewerPro-2.0.0-win64-Setup.exe](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-Setup.exe) | （公開時に実ファイルの SHA256 を記入） |
-| [MDViewerPro-2.0.0-win64-portable.zip](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-portable.zip) | （公開時に実ファイルの SHA256 を記入） |
-| [MDViewerPro-2.0.0-macOS.dmg (macOS)](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-macOS.dmg) | （公開時に実ファイルの SHA256 を記入） |
-
-> **注意**: SHA256 は公開時に実ファイルのハッシュ値で置き換えてください。
+| [MDViewerPro-2.0.0-win64-Setup.exe](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-Setup.exe) | 03a4aba5014323b81912c878ba0d5bb7c7dd72b9670bf4313a07eb6b9da6a5c5 |
+| [MDViewerPro-2.0.0-win64-portable.zip](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-portable.zip) | c9b96fdf6accb2b009b24c102a3246f33ee7a67d4225a0539248cd73577fba7c |
+| [MDViewerPro-2.0.0-macOS.dmg (macOS)](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-macOS.dmg) | 9a26f1ecebdcaa7f8d20371fdff84b3183ed6d32ed44ad0fba003f070c31e731 |
 
 ---
 
@@ -178,8 +176,7 @@ Manual download from GitHub Releases.
 
 | File | SHA256 |
 |------|--------|
-| [MDViewerPro-2.0.0-win64-Setup.exe](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-Setup.exe) | (fill with the actual SHA256 at publish time) |
-| [MDViewerPro-2.0.0-win64-portable.zip](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-portable.zip) | (fill with the actual SHA256 at publish time) |
-| [MDViewerPro-2.0.0-macOS.dmg (macOS)](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-macOS.dmg) | (fill with the actual SHA256 at publish time) |
+| [MDViewerPro-2.0.0-win64-Setup.exe](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-Setup.exe) | 03a4aba5014323b81912c878ba0d5bb7c7dd72b9670bf4313a07eb6b9da6a5c5 |
+| [MDViewerPro-2.0.0-win64-portable.zip](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-win64-portable.zip) | c9b96fdf6accb2b009b24c102a3246f33ee7a67d4225a0539248cd73577fba7c |
+| [MDViewerPro-2.0.0-macOS.dmg (macOS)](https://github.com/oriyu90/MD-Viewer-Pro/releases/download/v2.0.0/MDViewerPro-2.0.0-macOS.dmg) | 9a26f1ecebdcaa7f8d20371fdff84b3183ed6d32ed44ad0fba003f070c31e731 |
 
-> **Note**: Replace SHA256 placeholders with actual file hashes at publish time.
