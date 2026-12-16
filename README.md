@@ -4,6 +4,9 @@ A fast, native-feeling Markdown viewer and editor for macOS, rebuilt in Rust wit
 
 **Version v2.0.0** (`2.0.0`) — Rust rewrite (previous line: v1.5.3, Python + PySide6).
 
+> The default branch `v26-rust` is the **v2 line (Rust + Tauri 2)**.
+> The previous Python/PySide6 app (v1.5.3) remains on the `main` branch.
+
 [日本語](#日本語) | [English](#english)
 
 ---
@@ -64,8 +67,8 @@ macOS 版は 2 種類あります。どちらも同じ v2.0.0 で、機能・設
 
 ```bash
 # 必要条件: Rust 1.80+ / Xcode Command Line Tools / macOS 11+
-git clone <this repo>
-cd md-viewer-pro-rust
+git clone https://github.com/oriyu90/MD-Viewer-Pro.git
+cd MD-Viewer-Pro
 cargo test --workspace
 ./scripts/package_macos.sh                        # ネイティブビルド（Intel Mac なら x86_64）
 ./scripts/package_macos.sh --universal            # Apple Silicon + Intel の fat バイナリ DMG
