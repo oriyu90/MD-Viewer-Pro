@@ -26,8 +26,8 @@ rustup target add x86_64-apple-darwin aarch64-apple-darwin
 
 - `.app` を組み立て、ad-hoc 署名し、DMG を作成します。
 - DMG 名にはアーキテクチャが付きます（例: `MDViewerPro-2.0.0-macOS-Intel.dmg`、
-  `...-Universal.dmg`）。v2.0.0 の公式 DMG は arm64 のみだったため、Intel Mac では
-  Universal または `--target x86_64-apple-darwin` のビルドを使用してください。
+  `...-Universal.dmg`）。v2.0.0 では Apple Silicon 用（arm64）と Intel 用（x86_64）の
+  2 本を配布しています。Universal を作る場合は `--universal` を使います。
 - `--skip-build` を付けるとビルドをスキップして既存のバイナリをパッケージします。
 - Apple Developer Program 加入後は `codesign` を Developer ID に、`xcrun notarytool` を追加してください。
 

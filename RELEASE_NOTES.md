@@ -1,19 +1,26 @@
 # Release notes
 
-## v2.0.0-intel — Intel Mac 対応（2026-11-28）
+## v2.0.0 — macOS Intel 版を追加（2026-12-16）
 
-`v2.0.0` の配布 DMG は arm64 のみで Intel Mac では起動できなかったため、
-同じ v2.0.0 のソースから **x86_64 ネイティブビルド**を作成しました。
-アプリ本体の機能・設定は v2.0.0 と同一です。
+`v2.0.0` の macOS 配布物は arm64（Apple Silicon）のみで、Intel Mac では
+`Bad CPU type in executable` になっていました。同じ v2.0.0 のソースから
+**x86_64 ネイティブビルド**を作成し、同じ Release に追加しました。
+タグ・Latest・既存の資産は変更していません。
 
-- 配布物: `MDViewerPro-2.0.0-macOS-Intel.dmg`（7,506,207 bytes）
-  SHA-256 `89773fa0776a3504bf92f8180df5cf1826ed6509318d6488f37cb9634ca6fcf0`
-- `scripts/package_macos.sh`: `--target <triple>` / `--universal` を追加し、DMG 名へ
-  アーキテクチャを明記。既存の ad-hoc 署名・検証フローは維持。
-- 検証: x86_64 確認、署名検証、`cargo test --workspace` 34 件、
-  `cargo clippy -p mdv-core -- -D warnings`、実 WebView セルフテスト `ok=true`、
-  サンプル Markdown の描画と通常起動を確認。
+- 追加資産: `MDViewerPro-2.0.0-macOS-Intel.dmg`（7,505,661 bytes）
+  SHA-256 `e6e3f0c8778772788f3eb349e72d681b569693be71d7d59e8d110b7f112bc9a5`
+  / `Mach-O 64-bit executable x86_64`（Rosetta 不要）
+- 生成: `./scripts/package_macos.sh --skip-build --target x86_64-apple-darwin`
+  （`--universal` で arm64 + x86_64 の 1 本にまとめることもできます）
+- 検証（Intel Core i5-7360U / macOS 13.7.8 / Rust 1.100 / SDK 13.3）:
+  起動、閲覧、MD編集、TXT編集、PDF書き出し、設定の復元、Finder からの起動、
+  単一インスタンスを確認。`cargo test --workspace` 34 件、
+  `cargo clippy -p mdv-core -- -D warnings` 警告 0、`--selftest` は `ok=true`。
 - 署名は **ad-hoc・未公証** です（v2.0.0 と同じ）。
+- 補足: `--selftest` の A4 フィット判定（`a4FitsW` / `a4FitsH`）は、macOS 13 の
+  WebKit が `getBoundingClientRect()` に CSS `zoom` を反映しないため false に
+  なります。スクリーンショットで A4 ページ全体が収まる（61%）ことを確認済みで、
+  表示の不具合ではありません。測定式の修正は次版で行います。
 
 ## プレリリース表記
 

@@ -43,10 +43,14 @@ v26 系で Python/PySide6 から **Rust + Tauri 2** へ作り直し、次の点�
 
 ### インストール（macOS）
 
-- **Intel Mac**: [v2.0.0-intel リリース](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0-intel) の
-  `MDViewerPro-2.0.0-macOS-Intel.dmg`（x86_64 ネイティブ）をダウンロードしてください。
-- **Apple Silicon Mac**: [v2.0.0 リリース](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0) の
-  `MDViewerPro-2.0.0-macOS.dmg`（arm64）をダウンロードしてください。
+macOS 版は 2 種類あります。どちらも同じ v2.0.0 で、機能・設定・UI は同一です。
+
+- **Apple Silicon（M1〜M4）**: `MDViewerPro-2.0.0-macOS.dmg`（arm64）
+- **Intel（Core i5 / i7 / i9 など）**: `MDViewerPro-2.0.0-macOS-Intel.dmg`（x86_64・Rosetta 不要）
+
+どちらも [v2.0.0 リリース](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0)
+からダウンロードできます。自分の Mac の種類は「Apple メニュー → この Mac について」の
+「チップ」または「プロセッサ」で確認できます。
 
 1. 自分の Mac に合う DMG を開く
 2. **MD Viewer Pro.app** を Applications へドラッグ
@@ -125,10 +129,13 @@ associations, Finder integration, single instance and window restoration on macO
 
 ### Install (macOS)
 
-- **Intel Mac**: download `MDViewerPro-2.0.0-macOS-Intel.dmg` (native x86_64) from the
-  [v2.0.0-intel release](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0-intel).
-- **Apple Silicon Mac**: download `MDViewerPro-2.0.0-macOS.dmg` (arm64) from the
-  [v2.0.0 release](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0).
+macOS builds come in two flavours, both v2.0.0 with identical features and settings:
+
+- **Apple Silicon (M1–M4)**: `MDViewerPro-2.0.0-macOS.dmg` (arm64)
+- **Intel (Core i5/i7/i9)**: `MDViewerPro-2.0.0-macOS-Intel.dmg` (x86_64, no Rosetta)
+
+Both are on the [v2.0.0 release](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0).
+Check “Apple menu → About This Mac” (Chip / Processor) if you are unsure.
 
 Open the matching DMG, drag **MD Viewer Pro.app** to Applications, then launch it. The app is
 **ad-hoc signed and not notarized**; if macOS refuses to open it, run
