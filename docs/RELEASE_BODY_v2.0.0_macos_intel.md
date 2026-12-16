@@ -11,7 +11,7 @@ macOS 版は Apple Silicon（arm64）と Intel（x86_64）の 2 種類になり�
 
 | Mac | ファイル | アーキテクチャ |
 | --- | --- | --- |
-| Apple Silicon（M1〜M4） | `MDViewerPro-2.0.0-macOS.dmg` | arm64 |
+| Apple Silicon（M1 以降） | `MDViewerPro-2.0.0-macOS.dmg` | arm64 |
 | Intel（Core i5 / i7 / i9 など） | `MDViewerPro-2.0.0-macOS-Intel.dmg` | x86_64（Rosetta 不要） |
 
 - 追加資産: 7,505,661 bytes / SHA-256
@@ -27,7 +27,7 @@ macOS 版は Apple Silicon（arm64）と Intel（x86_64）の 2 種類になり�
 macOS builds are now available for both Apple Silicon (arm64) and Intel (x86_64),
 built from the same v2.0.0 source with identical features and settings.
 
-- `MDViewerPro-2.0.0-macOS.dmg` — Apple Silicon (M1–M4)
+- `MDViewerPro-2.0.0-macOS.dmg` — Apple Silicon (M1 or later)
 - `MDViewerPro-2.0.0-macOS-Intel.dmg` — Intel (Core i5/i7/i9), no Rosetta required
 
 SHA-256: `e6e3f0c8778772788f3eb349e72d681b569693be71d7d59e8d110b7f112bc9a5`.

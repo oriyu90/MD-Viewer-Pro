@@ -48,7 +48,7 @@ v26 系で Python/PySide6 から **Rust + Tauri 2** へ作り直し、次の点�
 
 macOS 版は 2 種類あります。どちらも同じ v2.0.0 で、機能・設定・UI は同一です。
 
-- **Apple Silicon（M1〜M4）**: `MDViewerPro-2.0.0-macOS.dmg`（arm64）
+- **Apple Silicon（M1 以降）**: `MDViewerPro-2.0.0-macOS.dmg`（arm64）
 - **Intel（Core i5 / i7 / i9 など）**: `MDViewerPro-2.0.0-macOS-Intel.dmg`（x86_64・Rosetta 不要）
 
 どちらも [v2.0.0 リリース](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0)
@@ -134,7 +134,7 @@ associations, Finder integration, single instance and window restoration on macO
 
 macOS builds come in two flavours, both v2.0.0 with identical features and settings:
 
-- **Apple Silicon (M1–M4)**: `MDViewerPro-2.0.0-macOS.dmg` (arm64)
+- **Apple Silicon (M1 or later)**: `MDViewerPro-2.0.0-macOS.dmg` (arm64)
 - **Intel (Core i5/i7/i9)**: `MDViewerPro-2.0.0-macOS-Intel.dmg` (x86_64, no Rosetta)
 
 Both are on the [v2.0.0 release](https://github.com/oriyu90/MD-Viewer-Pro/releases/tag/v2.0.0).
