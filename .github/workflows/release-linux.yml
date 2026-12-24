@@ -1,0 +1,60 @@
+name: release-linux
+
+# v2.0.0 以降のタグ push（vX.Y.Z 形式）で Linux .deb をビルドし、
+# 既存の GitHub Release へアセットとして追加する。手動実行も可能
+# （その場合は対象タグを inputs.tag で指定し、Release へのアップロードは行わない）。
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Upload target release tag (e.g. v2.0.0). Empty = build only."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  linux-deb:
+    name: linux deb (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux dependencies (WebKitGTK 4.1)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            librsvg2-dev patchelf imagemagick dpkg-dev desktop-file-utils
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-deb-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Test (workspace)
+        run: cargo test --workspace
+
+      - name: Package .deb
+        run: ./scripts/package_linux.sh
+
+      - name: Upload to GitHub Release
+        if: github.event_name == 'push' || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          DEB=$(ls dist/MDViewerPro-*-linux-amd64.deb)
+          gh release upload "$TAG" "$DEB" "$DEB.sha256" \
+            --repo "${{ github.repository }}" --clobber
