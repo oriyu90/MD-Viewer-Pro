@@ -22,8 +22,8 @@ fn main() {
         .setup(move |app| {
             menu::install(app.handle())?;
 
-            // macOS: 既に起動中のインスタンスがあればファイルを渡して終了する。
-            #[cfg(target_os = "macos")]
+            // macOS / Linux: 既に起動中のインスタンスがあればファイルを渡して終了する。
+            #[cfg(unix)]
             {
                 if state::forward_to_running_instance(&initial) {
                     std::process::exit(0);
@@ -174,6 +174,13 @@ fn main() {
             _ => {}
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = (app_handle, event);
+        match event {
+            // Linux / Windows でも終了経路でウィンドウ状態を保存する
+            // （CloseRequested を通らない終了対策。macOS 側と同じ扱い）。
+            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
+                let _ = commands::persist_window_state(app_handle);
+            }
+            _ => {}
+        }
     });
 }

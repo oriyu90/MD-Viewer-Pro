@@ -88,10 +88,63 @@ fn dark_now() -> bool {
         }
         false
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_dark_now()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         true
     }
+}
+
+/// Linux のシステムテーマ判定（pure 関数として分離しテスト可能にする）。
+/// - `GTK_THEME` 環境変数があれば最優先（アプリ単位の指定）
+/// - 次に GNOME の `color-scheme`（prefer-dark / default）
+/// - `default` の場合は `gtk-theme` 名に "dark" を含むかで判定
+/// - どれも取れなければ None（呼び出し側が既定のダークへ倒す）
+fn dark_from_settings(
+    gtk_theme_env: Option<&str>,
+    color_scheme: Option<&str>,
+    gtk_theme: Option<&str>,
+) -> Option<bool> {
+    if let Some(v) = gtk_theme_env {
+        let v = v.to_lowercase();
+        if !v.is_empty() {
+            return Some(v.contains("dark"));
+        }
+    }
+    match color_scheme {
+        Some(s) if s.to_lowercase().contains("prefer-dark") => Some(true),
+        Some(s) if s.to_lowercase().contains("default") => {
+            match gtk_theme {
+                Some(t) => Some(t.to_lowercase().contains("dark")),
+                None => Some(false),
+            }
+        }
+        _ => match gtk_theme {
+            Some(t) if !t.is_empty() => Some(t.to_lowercase().contains("dark")),
+            _ => None,
+        },
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_dark_now() -> bool {
+    fn gsettings_get(key: &str) -> Option<String> {
+        let out = std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", key])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        Some(String::from_utf8_lossy(&out.stdout).trim().trim_matches('\'').to_string())
+    }
+    let env = std::env::var("GTK_THEME").ok();
+    let scheme = gsettings_get("color-scheme");
+    let theme = gsettings_get("gtk-theme");
+    dark_from_settings(env.as_deref(), scheme.as_deref(), theme.as_deref()).unwrap_or(true)
 }
 
 fn plugin_palettes() -> std::collections::BTreeMap<String, Palette> {
@@ -477,7 +530,22 @@ pub fn reveal_path(state: State<'_, AppState>, path: String) -> Result<(), Strin
         }
         Ok(())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        // Linux: 親フォルダをファイルマネージャで開く（xdg-open）。
+        let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+        let opened = std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if opened {
+            Ok(())
+        } else {
+            open::that(dir).map_err(|e| e.to_string())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         open::that(path).map_err(|e| e.to_string())
     }
@@ -604,6 +672,7 @@ pub fn open_themes_dir() -> Result<(), String> {
     open::that(dir).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "macos")]
 fn merge_pdfs(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, String> {
     let mut out = lopdf::Document::with_version("1.5");
     let mut page_ids: Vec<lopdf::ObjectId> = Vec::new();
@@ -644,6 +713,208 @@ fn merge_pdfs(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     out.save_to(&mut buf).map_err(|e| e.to_string())?;
     Ok(buf)
+}
+
+/// Linux 用: パスを `file://` URI へ（空白・日本語などを含むパス用に最小限の百分率エンコード）。
+#[cfg(target_os = "linux")]
+fn linux_file_uri(path: &Path) -> String {
+    let mut uri = String::from("file://");
+    for b in path.as_os_str().as_encoded_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'.' | b'_' | b'-' | b'~' => {
+                uri.push(*b as char)
+            }
+            _ => uri.push_str(&format!("%{b:02X}")),
+        }
+    }
+    uri
+}
+
+/// GTK のプリンター列挙（gtk-rs にラッパーが無いため最小限の FFI で呼ぶ）。
+/// ファイルプリンターはロケールで名前が変わる（ja:「ファイルに出力する」等）ため、
+/// 名前の決め打ちではなく「PDF可＆仮想」を探す。
+#[cfg(target_os = "linux")]
+fn linux_find_pdf_printer() -> Option<String> {
+    use std::ffi::{c_char, c_void, CStr};
+    extern "C" {
+        // gtk_enumerate_printers(func, data, destroy, wait)
+        fn gtk_enumerate_printers(
+            func: Option<extern "C" fn(*mut c_void, *mut c_void) -> i32>,
+            data: *mut c_void,
+            destroy: *mut c_void,
+            wait: i32,
+        );
+        fn gtk_printer_get_name(printer: *mut c_void) -> *const c_char;
+        fn gtk_printer_is_virtual(printer: *mut c_void) -> i32;
+        fn gtk_printer_accepts_pdf(printer: *mut c_void) -> i32;
+    }
+    extern "C" fn collect(printer: *mut c_void, data: *mut c_void) -> i32 {
+        unsafe {
+            let out = &mut *(data as *mut Vec<(String, bool, bool)>);
+            let name_ptr = gtk_printer_get_name(printer);
+            if !name_ptr.is_null() {
+                let name = CStr::from_ptr(name_ptr).to_string_lossy().into_owned();
+                out.push((
+                    name,
+                    gtk_printer_is_virtual(printer) != 0,
+                    gtk_printer_accepts_pdf(printer) != 0,
+                ));
+            }
+        }
+        0 // FALSE = 列挙を続ける
+    }
+    let mut found: Vec<(String, bool, bool)> = Vec::new();
+    unsafe {
+        gtk_enumerate_printers(
+            Some(collect),
+            &mut found as *mut Vec<(String, bool, bool)> as *mut c_void,
+            std::ptr::null_mut(),
+            1, // wait = TRUE（バックエンドのプリンター一覧ロード完了まで待つ）
+        );
+    }
+    found
+        .iter()
+        .find(|(_, virtual_, pdf)| *virtual_ && *pdf)
+        .or_else(|| found.iter().find(|(_, _, pdf)| *pdf))
+        .or_else(|| found.first())
+        .map(|(name, _, _)| name.clone())
+}
+
+/// 生成された PDF を回収する。指定先にあればそのまま、なければ GtkFilePrinter の
+/// 既定出力先（ファイル名はロケール依存＝output.pdf / 出力.pdf …）から
+/// 印刷開始以降に更新された最新の .pdf を拾って指定先へ移す。成功時はバイト数。
+#[cfg(target_os = "linux")]
+fn linux_collect_pdf(target: &Path, started: std::time::SystemTime) -> Option<u64> {
+    if let Ok(m) = std::fs::metadata(target) {
+        if m.len() > 0 {
+            return Some(m.len());
+        }
+    }
+    let home = dirs::home_dir()?;
+    let mut dirs_to_scan = vec![home.clone()];
+    if let Some(d) = std::env::var_os("XDG_DOCUMENTS_DIR") {
+        dirs_to_scan.push(PathBuf::from(d));
+    }
+    dirs_to_scan.push(home.join("Documents"));
+    dirs_to_scan.push(home.join("ドキュメント"));
+    let mut newest: Option<(std::time::SystemTime, PathBuf, u64)> = None;
+    for dir in dirs_to_scan {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let is_pdf = p
+                .extension()
+                .map(|e| e.eq_ignore_ascii_case("pdf"))
+                .unwrap_or(false);
+            if !is_pdf || p == target {
+                continue;
+            }
+            if let Ok(m) = std::fs::metadata(&p) {
+                if m.len() == 0 {
+                    continue;
+                }
+                if let Ok(modified) = m.modified() {
+                    if modified > started
+                        && newest
+                            .as_ref()
+                            .map(|(t, _, _)| modified > *t)
+                            .unwrap_or(true)
+                    {
+                        newest = Some((modified, p, m.len()));
+                    }
+                }
+            }
+        }
+    }
+    let (_, cand, len) = newest?;
+    // /tmp と $HOME など別ファイルシステム間では rename が失敗するためコピーへ落とす。
+    if std::fs::rename(&cand, target).is_err() {
+        std::fs::copy(&cand, target).ok()?;
+        let _ = std::fs::remove_file(&cand);
+    }
+    Some(len)
+}
+
+/// Linux 用 PDF 書き出し: WebKitGTK の印刷操作を「Print to File」設定で
+/// ダイアログなしに実行し、A4 の PDF ファイルとして書き出す。
+/// ページ分割は印刷 CSS（`@media print` / `@page`）と `body.pdf-export` レイアウトに委ねる。
+#[cfg(target_os = "linux")]
+async fn export_pdf_linux(
+    window: WebviewWindow,
+    target: PathBuf,
+    page_w: f64,
+    page_h: f64,
+) -> Result<u64, String> {
+    use webkit2gtk::PrintOperationExt;
+
+    let uri = linux_file_uri(&target);
+    let landscape = page_w > page_h;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let tx_done = tx.clone();
+    let tx_failed = tx.clone();
+
+    let print_started = std::time::SystemTime::now();
+    window
+        .with_webview(move |wv| {
+            let webview = wv.inner();
+            let op = webkit2gtk::PrintOperation::new(&webview);
+
+            let settings = gtk::PrintSettings::new();
+            settings.set("output-file", Some(uri.as_str()));
+            settings.set("output-format", Some("pdf"));
+            // プリンター名は列挙して探す（"Print to File" はロケールで変わるため固定しない）。
+            // output-file はプリンター指定より前に置く（後指定で初期化されるのを避ける）。
+            if let Some(printer) = linux_find_pdf_printer() {
+                settings.set_printer(&printer);
+            }
+            op.set_print_settings(&settings);
+
+            let setup = gtk::PageSetup::new();
+            setup.set_paper_size_and_default_margins(&gtk::PaperSize::new_custom(
+                "A4", "A4", 210.0, 297.0, gtk::Unit::Mm,
+            ));
+            setup.set_orientation(if landscape {
+                gtk::PageOrientation::Landscape
+            } else {
+                gtk::PageOrientation::Portrait
+            });
+            op.set_page_setup(&setup);
+
+            op.connect_finished(move |_| {
+                let _ = tx_done.send(Ok(()));
+            });
+            op.connect_failed(move |_, e| {
+                let _ = tx_failed.send(Err(e.to_string()));
+            });
+            op.print();
+        })
+        .map_err(|e| e.to_string())?;
+
+    // 印刷は非同期（GTK メインループ）で進むため、別スレッドで完了を待つ。
+    // finished シグナルよりファイルの書き出し完了（ストリーム close）が
+    // 遅れる場合があるため、受け取り後に最大10秒ポーリングして回収を試みる。
+    let target_wait = target.clone();
+    let waited = tauri::async_runtime::spawn_blocking(move || {
+        let r = rx.recv_timeout(std::time::Duration::from_secs(60));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while linux_collect_pdf(&target_wait, print_started).is_none()
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        r
+    })
+    .await;
+
+    let finish = |msg: String| -> Result<u64, String> {
+        linux_collect_pdf(&target, print_started).ok_or(msg)
+    };
+    match waited {
+        Ok(Ok(Ok(()))) => finish("PDF が生成されませんでした".into()),
+        Ok(Ok(Err(e))) => Err(e),
+        Ok(Err(_)) => finish("PDF 書き出しがタイムアウトしました".into()),
+        Err(_) => finish("PDF 書き出しが中断されました".into()),
+    }
 }
 
 /// 表示中のページを A4 相当の矩形で分割キャプチャし、1 つの PDF に結合する。
@@ -708,7 +979,12 @@ pub async fn export_pdf(
         #[allow(clippy::needless_return)]
         return Ok(merged.len() as u64);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = &state;
+        export_pdf_linux(window, target, page_w, page_h).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (&state, &window, page_w, page_h);
         Err("このプラットフォームでは未対応です".into())
@@ -798,7 +1074,43 @@ pub fn take_screenshot(app: AppHandle, output: String) -> Result<(), String> {
         #[allow(clippy::needless_return)]
         return Ok(());
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::WebViewExt;
+
+        let Some(window) = app.get_webview_window("main") else {
+            return Err("window not found".into());
+        };
+        let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+        let out2 = output.clone();
+        window
+            .with_webview(move |wv| {
+                let webview = wv.inner();
+                webview.snapshot(
+                    webkit2gtk::SnapshotRegion::Visible,
+                    webkit2gtk::SnapshotOptions::NONE,
+                    Option::<&webkit2gtk::gio::Cancellable>::None,
+                    move |res| {
+                        // PNG 書き出しまでメインスレッド側で行い、結果だけを返す。
+                        let mapped = res
+                            .map_err(|e| e.to_string())
+                            .and_then(|surface| {
+                                let mut f =
+                                    std::fs::File::create(&out2).map_err(|e| e.to_string())?;
+                                surface.write_to_png(&mut f).map_err(|e| e.to_string())
+                            });
+                        let _ = tx.send(mapped);
+                    },
+                );
+            })
+            .map_err(|e| e.to_string())?;
+        rx.recv_timeout(std::time::Duration::from_secs(20))
+            .map_err(|_| "snapshot timeout".to_string())??;
+        // 直後に cfg(not(macos/linux)) のブロックが続くため return で抜ける。
+        #[allow(clippy::needless_return)]
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (&app, &output);
         Err("unsupported platform".into())
@@ -1027,5 +1339,39 @@ mod window_tests {
         let m = (-1920.0, 0.0, 1920.0, 1080.0);
         assert!(rect_contains_point(m, -1800.0, 100.0));
         assert!(!rect_contains_point(m, 10.0, 100.0));
+    }
+}
+
+#[cfg(test)]
+mod linux_tests {
+    use super::dark_from_settings;
+    #[cfg(target_os = "linux")]
+    use super::linux_file_uri;
+    #[cfg(target_os = "linux")]
+    use std::path::Path;
+
+    #[test]
+    fn linux_env_gtk_theme_wins() {
+        assert_eq!(dark_from_settings(Some("Adwaita-dark"), Some("default"), Some("Adwaita")), Some(true));
+        assert_eq!(dark_from_settings(Some("Adwaita"), Some("prefer-dark"), None), Some(false));
+        assert_eq!(dark_from_settings(Some(""), Some("prefer-dark"), None), Some(true));
+    }
+
+    #[test]
+    fn linux_color_scheme_rules() {
+        assert_eq!(dark_from_settings(None, Some("prefer-dark"), Some("Adwaita")), Some(true));
+        assert_eq!(dark_from_settings(None, Some("default"), Some("Yaru-dark")), Some(true));
+        assert_eq!(dark_from_settings(None, Some("default"), Some("Yaru")), Some(false));
+        assert_eq!(dark_from_settings(None, Some("default"), None), Some(false));
+        assert_eq!(dark_from_settings(None, None, None), None);
+        assert_eq!(dark_from_settings(None, None, Some("Numix-Dark")), Some(true));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_file_uri_encodes_special_chars() {
+        assert_eq!(linux_file_uri(Path::new("/tmp/a b.md")), "file:///tmp/a%20b.md");
+        assert_eq!(linux_file_uri(Path::new("/tmp/日本.md")), "file:///tmp/%E6%97%A5%E6%9C%AC.md");
+        assert_eq!(linux_file_uri(Path::new("/tmp/plain-1_2.md")), "file:///tmp/plain-1_2.md");
     }
 }

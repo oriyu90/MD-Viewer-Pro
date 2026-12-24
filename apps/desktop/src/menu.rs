@@ -3,7 +3,17 @@
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{AppHandle, Runtime};
 
+/// 「ファイルマネージャに表示」相当のメニュー表記（OS ごとに変える）。
+#[cfg(target_os = "macos")]
+const REVEAL_LABEL: &str = "Finderに表示";
+#[cfg(target_os = "windows")]
+const REVEAL_LABEL: &str = "エクスプローラーに表示";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const REVEAL_LABEL: &str = "ファイルマネージャに表示";
+
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    // アプリケーションメニュー: サービス/隠す等は macOS 専用のため分岐する。
+    #[cfg(target_os = "macos")]
     let app_menu = SubmenuBuilder::new(app, "MD Viewer Pro")
         .about(None)
         .separator()
@@ -12,6 +22,12 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .hide()
         .hide_others()
         .show_all()
+        .separator()
+        .quit()
+        .build()?;
+    #[cfg(not(target_os = "macos"))]
+    let app_menu = SubmenuBuilder::new(app, "MD Viewer Pro")
+        .about(None)
         .separator()
         .quit()
         .build()?;
@@ -51,7 +67,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .item(&MenuItemBuilder::with_id("gdrive", "Google Drive へアップロード…").build(app)?)
         .item(&MenuItemBuilder::with_id("onedrive", "OneDrive へアップロード…").build(app)?)
         .separator()
-        .item(&MenuItemBuilder::with_id("reveal", "Finderに表示").build(app)?)
+        .item(&MenuItemBuilder::with_id("reveal", REVEAL_LABEL).build(app)?)
         .separator()
         .item(
             &MenuItemBuilder::with_id("close", "ウインドウを閉じる")

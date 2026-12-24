@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=MD Viewer Pro
+Name[ja]=MD Viewer Pro
+GenericName=Markdown Viewer/Editor
+GenericName[ja]=Markdown ビューア/エディタ
+Comment=Fast Markdown viewer and editor (Rust + Tauri 2)
+Comment[ja]=高速な Markdown ビューア/エディタ
+Exec=md-viewer-pro %U
+Icon=com.oriyu90.mdviewerpro
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/markdown;text/x-markdown;text/plain;application/x-yaml;text/x-yaml;
+StartupWMClass=com.oriyu90.mdviewerpro
+Keywords=markdown;md;editor;viewer;

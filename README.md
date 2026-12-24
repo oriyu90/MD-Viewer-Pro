@@ -63,6 +63,15 @@ macOS 版は 2 種類あります。どちらも同じ v2.0.0 で、機能・設
 > 「壊れているため開けません」と出る場合は、Applications へ移動した後に
 > `xattr -cr "/Applications/MD Viewer Pro.app"` を実行してから開いてください。
 
+### インストール（Linux / Debian）
+
+1. `MDViewerPro-2.0.0-linux-amd64.deb` をダウンロード
+2. `sudo apt install ./MDViewerPro-2.0.0-linux-amd64.deb`（依存の WebKitGTK 4.1 等も解決されます）
+3. アプリ一覧の「MD Viewer Pro」から起動。`.md` / `.txt` / `.yml` / `.yaml` の関連付けが登録されるため、
+   ファイルマネージャからダブルクリックでも開けます（関連付けを既定にするかどうかは OS 側で選択）
+
+動作環境: Debian 13 以降（x86_64）。他のディストリビューションでは依存ライブラリの版数次第で動かない場合があります。
+
 ### ソースからビルド
 
 ```bash
@@ -100,7 +109,7 @@ universal ビルドには両方の Rust ターゲットが必要です:
 
 - MD編集の反映は変更ブロック単位です。複雑な入れ子構造は Turndown の変換結果に依存します
 - `.txt` に Markdown 記法を入れて保存すると、その `.txt` の中身は Markdown になります（保存時に `.md` への変換を案内します）
-- Windows / Linux 版は未配布です（CI でビルド検証、Linux は WebKitGTK 4.1 が必要）
+- Linux 版は Debian 13 (x86_64) 向け `.deb` を配布（WebKitGTK 4.1 が必要。依存はパッケージが解決します）
 - Google Drive / OneDrive は各サービスのアップロード画面を開くのみ（自動アップロードはしません）
 - 外部画像（`https://…`）は表示のために取得されます（ローカルファイルは取得しません）
 
@@ -159,8 +168,9 @@ cargo test --workspace
 
 ### Known limitations
 
-PDF export goes through the macOS print dialog ("Save as PDF"). WYSIWYG Markdown editing
-is not included; editing is source + preview. Windows/Linux builds and cloud upload are not available in v2.0.0.
+PDF export goes through the macOS print dialog ("Save as PDF") on macOS and direct PDF
+printing via WebKitGTK on Linux. Editing is source + preview (plus block-based MD edit).
+Linux (Debian 13, x86_64) is distributed as a `.deb`; cloud upload automation is not available.
 
 ### License
 

@@ -30,9 +30,9 @@
   --tb-scale: 1;
   --tb-h: calc(var(--tb-base) * var(--tb-scale));
   --fmt-h: calc(var(--fmt-base) * var(--tb-scale));
-  --tb-fs: 17px;  --btn-pad: 16px;  --btn-min: 76px;
-  --fmt-fs: 15px; --fmt-pad: 13px;  --fmt-min: 56px;
-  --lbl-fs: 15px; --slider-w: 120px; --val-w: 48px;
+  --tb-fs: 17px;  --btn-pad: 10px;  --btn-min: 76px;
+  --fmt-fs: 15px; --fmt-pad: 10px;  --fmt-min: 56px;
+  --lbl-fs: 14px; --slider-w: 96px; --val-w: 44px;
   --panel-w: 220px;
 }
 
@@ -41,34 +41,37 @@
    遷移が止まることがあるため使わない（--tb-scale を毎フレーム更新する）。 */
 .toolbar, #fmt-toolbar { will-change: height; }
 
-/* medium >= 780 : 58/44, tb_fs 14 pad 11 min 28, fmt 13/9 */
+/* 狭い幅でも全ボタンが収まるよう、各ティアは「その下限幅で文字＋余白＋
+   スケール欄が収まる」数値に調整する（従来は下限幅で右端が切れていた）。
+   ボタン自体も縮小可能（min-width: 0）にし、極狭幅ではツールバーを2行に折る。 */
+/* medium >= 780 : 58/44, tb_fs 13 pad 6, fmt 12/6 */
 @media (max-width: 1099px) {
   :root {
     --tb-base: 52.2px;  --fmt-base: 39.6px;
-    --tb-fs: 14px; --btn-pad: 11px; --btn-min: 50px;
-    --fmt-fs: 13px; --fmt-pad: 9px; --fmt-min: 32px;
-    --lbl-fs: 13px; --slider-w: 92px; --val-w: 40px;
+    --tb-fs: 13px; --btn-pad: 6px; --btn-min: 50px;
+    --fmt-fs: 12px; --fmt-pad: 6px; --fmt-min: 32px;
+    --lbl-fs: 12px; --slider-w: 72px; --val-w: 36px;
   }
 }
-/* small >= 620 : 46/36, tb_fs 12 pad 6 min 26, fmt 11/5 */
+/* small >= 620 : 46/36, tb_fs 11 pad 4, fmt 11/4 */
 @media (max-width: 779px) {
   :root {
     --tb-base: 41.4px;  --fmt-base: 32.4px;
-    --tb-fs: 12px; --btn-pad: 6px;  --btn-min: 38px;
-    --fmt-fs: 11px; --fmt-pad: 5px; --fmt-min: 22px;
-    --lbl-fs: 11px; --slider-w: 64px; --val-w: 36px;
+    --tb-fs: 11px; --btn-pad: 4px;  --btn-min: 38px;
+    --fmt-fs: 11px; --fmt-pad: 4px; --fmt-min: 22px;
+    --lbl-fs: 10px; --slider-w: 52px; --val-w: 32px;
     --panel-w: 180px;
   }
 }
-/* xsmall < 620 : 40/32, tb_fs 10 pad 3 min 20, スケール見出しは畳む */
+/* xsmall < 620 の変数だけここで定義する（レイアウトルールは後段の基本ルールより
+   後ろに置く。前に置くと同詳細度の基本ルールに上書きされて段階が効かないため）。 */
 @media (max-width: 619px) {
   :root {
     --tb-base: 36px;  --fmt-base: 28.8px;
-    --tb-fs: 10px; --btn-pad: 3px;  --btn-min: 26px;
-    --fmt-fs: 10px; --fmt-pad: 3px; --fmt-min: 12px;
+    --tb-fs: 10px; --btn-pad: 2px;  --btn-min: 26px;
+    --fmt-fs: 10px; --fmt-pad: 2px; --fmt-min: 12px;
     --lbl-fs: 10px; --slider-w: 44px; --val-w: 30px;
   }
-  .scale-label { display: none; }
 }
 
 * { box-sizing: border-box; }
@@ -119,8 +122,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 
 .flat-btn {
   display: flex; align-items: center; justify-content: center;
-  flex: 1 0 auto;
-  min-width: var(--btn-min);
+  /* 狭い幅では縮める（切れるより詰める）。min-width: 0 で文字幅以下も許すが、
+     ティア数値の調整により通常は文字が欠けない幅に収める。 */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   padding: 0 var(--btn-pad);
   border: 0; border-radius: 0;
   background: var(--btn);
@@ -166,8 +172,10 @@ input[type="range"]::-webkit-slider-thumb {
 .scale-range { flex: 0 0 auto; align-self: center; width: var(--slider-w); }
 
 /* Qt 版 PianoBtn は幅が足りない分だけボタン個別に字を詰める。
-   ここでは同じ狙いを左右パディングで近似する（文字寸法は変えない）。 */
-@media (max-width: 1399px) { :root { --btn-pad: 12px; } }
+   ここでは同じ狙いを左右パディングで近似する（文字寸法は変えない）。
+   以前はここに max-width:1399px で --btn-pad:12px を上書きするルールがあったが、
+   後段にあるため全ティアのパディングを無効化し溢れの原因になっていたため削除。
+   パディングは各ティアの定義に従う。 */
 
 /* ── 書式ツールバー (QWidget#fmtTB) ─────────────────────────────── */
 
@@ -185,8 +193,9 @@ input[type="range"]::-webkit-slider-thumb {
 
 #fmt-toolbar button {
   display: flex; align-items: center; justify-content: center;
-  flex: 1 0 auto;
-  min-width: var(--fmt-min);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   padding: 0 var(--fmt-pad);
   border: 0; border-radius: 0;
   background: transparent;
@@ -195,6 +204,18 @@ input[type="range"]::-webkit-slider-thumb {
   white-space: nowrap; cursor: pointer;
 }
 #fmt-toolbar button:hover { background: var(--accent); color: #fff; }
+
+/* xsmall < 620 のレイアウト: スケール見出しを畳み、1行に収まらない場合は
+   ツールバー／書式バーを2行に折り返して全ボタンを必ず画面内に残す。
+   基本ルールより後ろに置くこと（同詳細度では後勝ちのため）。 */
+@media (max-width: 619px) {
+  .scale-label { display: none; }
+  .toolbar { height: auto; min-height: var(--tb-h); }
+  .tb-left { flex-wrap: wrap; height: auto; }
+  .flat-btn { height: var(--tb-h); }
+  #fmt-toolbar { flex-wrap: wrap; height: auto; min-height: var(--fmt-h); }
+  #fmt-toolbar button { height: var(--fmt-h); }
+}
 
 .fmt-sep { flex: 0 0 1px; background: var(--bg2); }
 

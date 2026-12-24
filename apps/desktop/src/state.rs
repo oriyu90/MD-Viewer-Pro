@@ -143,7 +143,7 @@ pub fn load_fonts() -> Vec<String> {
 /// 転送メッセージの上限。壊れたクライアントで無制限にメモリを確保しない。
 const MAX_MSG_BYTES: u64 = 64 * 1024;
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn sock_path() -> PathBuf {
     app_dir().join("instance.sock")
 }
@@ -173,7 +173,7 @@ fn parse_instance_message(text: &str) -> InstanceMessage {
 }
 
 /// 既存インスタンスへパスを送る。成功したら true（呼び出し側は終了）。
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub fn forward_to_running_instance(path: &Option<PathBuf>) -> bool {
     use std::os::unix::net::UnixStream;
     let sock = sock_path();
@@ -194,7 +194,7 @@ pub fn forward_to_running_instance(path: &Option<PathBuf>) -> bool {
 }
 
 /// 既存インスタンスからのファイルパスを受け取り、フロントへ転送する。
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub fn start_instance_listener(app: tauri::AppHandle) {
     use std::os::unix::net::UnixListener;
     let sock = sock_path();
@@ -256,12 +256,12 @@ pub fn focus_app() {
 #[cfg(not(target_os = "macos"))]
 pub fn focus_app() {}
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(unix))]
 pub fn forward_to_running_instance(_path: &Option<PathBuf>) -> bool {
     false
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(unix))]
 pub fn start_instance_listener(_app: tauri::AppHandle) {}
 
 #[cfg(test)]
