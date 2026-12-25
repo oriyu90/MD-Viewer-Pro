@@ -4,6 +4,10 @@
    配色は Rust 側パレットから CSS 変数として注入され、ここでは既定値のみ持つ。 */
 
 :root {
+  /* ネイティブ描画（select の閉じた枠・数値入力のスピナー等）を
+     アプリのテーマに追従させる。無いと WebKitGTK が OS のライトテーマで
+     描き、白文字に白枠になる（ダークテーマ時）。JS が実テーマで上書きする。 */
+  color-scheme: dark;
   --bg: #000;              --bg2: #111;           --bg3: #1c1c1c;
   --border: #2a2a2a;       --text: #f5f5f5;       --text-dim: #b3b3b3;
   --accent: #4a9eff;       --heading: #7ab8f5;    --toolbar: #0c0c0c;
@@ -578,6 +582,27 @@ body[data-page="a4"] #doc {
   font-size: 15px; font-weight: 700;
 }
 .modal select { width: 100%; cursor: pointer; }
+
+/* select の閉じた枠は WebKitGTK がネイティブ（GTK）描画し、作者の
+   background/color を無視して白地になることがある（白文字＋白枠）。
+   appearance: none で作者指定の面＋自前の開閉矢印に寄せ、color-scheme と
+   合わせてライト/ダーク両方で読めるようにする（Linux 限定。他 OS の
+   ネイティブな見た目は変えない）。ポップアップ側は option の指定が
+   効くエンジンではそちら、効かないエンジンでは color-scheme による
+   GTK 側の追従に頼る。 */
+body[data-platform="linux"] .modal select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23f5f5f5' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 10px 6px;
+}
+body[data-platform="linux"][data-theme="light"] .modal select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000000' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+select option, select optgroup { background-color: var(--bg2); color: var(--text); }
+select option:checked { background-color: var(--accent); color: #fff; }
 .modal textarea { min-height: 140px; resize: vertical; }
 
 .margin-grid {

@@ -135,6 +135,8 @@ function applyPalette(boot) {
     root.setProperty(`--${k.replace(/_/g, "-")}`, v);
   }
   document.body.dataset.theme = boot.dark ? "dark" : "light";
+  // ネイティブ部品（select の枠・数値スピナー等）を実テーマに追従させる。
+  document.documentElement.style.colorScheme = boot.dark ? "dark" : "light";
 }
 
 /* v1.5.3 と同じフォールバック列。UI・本文で同じ設定フォントを共有する。 */
@@ -1547,7 +1549,8 @@ function wire() {
   $("#editor").addEventListener("click", updateActiveLine);
   $("#editor").addEventListener("keyup", updateActiveLine);
   $("#editor").addEventListener("keydown", (e) => {
-    if (e.key === "Tab") {
+    // 変換中（IME composition）の Tab は IME 側の操作なので横取りしない。
+    if (e.key === "Tab" && !e.isComposing) {
       e.preventDefault();
       replaceSelection("  ");
     }
@@ -1561,6 +1564,9 @@ function wire() {
   }
 
   document.addEventListener("keydown", async (e) => {
+    // IME 変換中は確定（Enter）も含め一切横取りしない
+    // （preedit 有効化後は composition イベントが届くため必須）。
+    if (e.isComposing) return;
     if (e.key === "Escape" && findState.open) { closeFind(); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (!mod) return;
@@ -1573,6 +1579,26 @@ function wire() {
     else if (k === "i" && isEditing()) { e.preventDefault(); applyFormat("italic"); }
     else if (k === "f") { e.preventDefault(); openFind(); }
   });
+
+  // Linux (WebKitGTK) には Ctrl+Z の既定割り当てが無く、編集メニューの
+  // 「取り消し」も編集中の入力に効かない。編集可能要素でのみ WebKit の
+  // 履歴で undo/redo する（macOS はネイティブメニューが担当するので対象外）。
+  if (state.boot?.platform === "linux") {
+    document.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.altKey || e.metaKey || !e.ctrlKey) return;
+      const k = e.key.toLowerCase();
+      let cmd = null;
+      if (k === "z") cmd = e.shiftKey ? "redo" : "undo";
+      else if (k === "y") cmd = "redo";
+      if (!cmd) return;
+      const t = e.target;
+      const editable = t.isContentEditable || t.tagName === "TEXTAREA" ||
+        (t.tagName === "INPUT" && /^(text|search|url|tel|email|password|number)?$/i.test(t.type || "text"));
+      if (!editable) return;
+      e.preventDefault();
+      document.execCommand(cmd);
+    });
+  }
 
   window.addEventListener("dragover", (e) => { e.preventDefault(); });
   window.addEventListener("drop", async (e) => {
@@ -1751,6 +1777,7 @@ async function boot() {
   await loadI18n("ja");
   const b = await invoke("bootstrap");
   state.boot = b;
+  document.body.dataset.platform = b.platform;
   state.settings = b.settings;
   state.fonts = b.fonts;
   state.clips = await invoke("clips_get");
@@ -2041,6 +2068,8 @@ function closeFind() {
 function wireFind() {
   $("#find-input").addEventListener("input", (e) => runFind(e.target.value));
   $("#find-input").addEventListener("keydown", (e) => {
+    // 変換確定の Enter を「次へ」として処理しない。
+    if (e.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       if (!findState.hits.length) return;

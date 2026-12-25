@@ -1,5 +1,30 @@
 # Release notes
 
+## v2.0.0 — Linux 版の入力・選択ボックスを修正（2026-12-26）
+
+Linux 版（Debian 13 / x86_64）で報告された入力と表示の不具合を修正し、
+同じ `v2.0.0` Release の Linux 資産を差し替えました。タグ・Latest・
+macOS / Windows の資産は変更していません（修正はすべて Linux 限定です）。
+
+- 変換中の文字が入力欄に表示されない問題を修正。WebKitGTK では wry が
+  IME の preedit（変換中の下線付き表示）を無効化しており、確定するまで
+  文字が見えませんでした。Linux ではウィンドウ生成後に preedit を
+  有効化し、変換中の文字をキャレット位置に下線付きで表示します。
+- 選択ボックスが白枠に白文字で読めない問題を修正。ネイティブ描画の
+  色をアプリのテーマへ追従させる `color-scheme` と、Linux 限定の
+  自前描画（矢印付き）に切り替え、ダーク / ライト両方で読めるようにしました。
+- Linux の軽微な動作不具合を修正。Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y の
+  取り消し・やり直しが編集中の入力に効くようにし、IME 変換中に
+  Enter（確定）や Tab、ショートカットを横取りしないようガードを追加しました。
+- 差し替え資産: `MDViewerPro-2.0.0-linux-amd64.deb`（4,435,640 bytes）
+  SHA-256 `b082cd60b8781373cac595caba1284d9f1fd3efc77f4705e7424e40555328a7b`
+  （`.sha256` も同時差し替え）
+- 検証（Debian 13 / KDE Wayland + fcitx5 + mozc 実機）: 変換中の文字が
+  入力欄に下線付きで表示されること、選択ボックスがダーク / ライト両方で
+  読めること、Ctrl+Z で取り消せることを画面で確認。
+  `cargo test --workspace` 43 件、`cargo clippy -- -D warnings` 警告 0、
+  `--selftest` は `ok=true`。
+
 ## v2.0.0 — macOS Intel 版を追加（2026-12-16）
 
 `v2.0.0` の macOS 配布物は arm64（Apple Silicon）のみで、Intel Mac では

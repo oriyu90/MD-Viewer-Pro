@@ -38,6 +38,7 @@ fn main() {
                 commands::apply_window_state(app.handle());
             }
             if let Some(w) = app.get_webview_window("main") {
+                commands::enable_ime_preedit(&w);
                 let _ = w.show();
             }
 

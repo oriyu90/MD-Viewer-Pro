@@ -371,18 +371,37 @@ pub fn open_path(state: State<'_, AppState>, window: WebviewWindow, path: String
     open_document(&state, window.label(), &p)
 }
 
+/// Linux: wry は WebKitGTK の入力コンテキストに `set_enable_preedit(false)` を
+/// 無条件に呼ぶ（旧 WebKitGTK での fcitx 候補窓の位置ずれ回避）。そのため変換中の
+/// 文字（preedit）が入力欄に描かれず、確定して初めて表示される。
+/// 現行の webkit2gtk-4.1 では候補窓の位置ずれは起きないため（wry#1724）、
+/// ウィンドウ生成後に preedit を戻す。wry 側に設定項目が来たらこの関数は不要。
+#[cfg(target_os = "linux")]
+pub fn enable_ime_preedit(window: &WebviewWindow) {
+    use webkit2gtk::{InputMethodContextExt, WebViewExt};
+    let _ = window.with_webview(|wv| {
+        if let Some(ctx) = wv.inner().input_method_context() {
+            ctx.set_enable_preedit(true);
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn enable_ime_preedit(_window: &WebviewWindow) {}
+
 #[tauri::command]
 pub fn new_window(app: AppHandle) -> Result<(), String> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static COUNTER: AtomicU32 = AtomicU32::new(1);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let label = format!("win-{n}");
-    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
+    let window = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
         .title("MD Viewer Pro")
         .inner_size(1280.0, 900.0)
         .min_inner_size(480.0, 360.0)
         .build()
         .map_err(|e| e.to_string())?;
+    enable_ime_preedit(&window);
     Ok(())
 }
 
