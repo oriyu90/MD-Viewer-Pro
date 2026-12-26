@@ -263,7 +263,7 @@ h >= 900px   -> 1.00
 3. 開発リポジトリ（private）へ push。
 4. 公開リポジトリ `oriyu90/MD-Viewer-Pro` の `v26-rust` ブランチへスナップショットを反映し、
    公開 Release `v26.4.0-beta.4.0`（prerelease）を作成して DMG を添付。
-5. `studio-rizi` の `website/projects/md-viewer-pro/` を 4 言語で更新し、
+5. `yukiorita` の `website/projects/md-viewer-pro/` を 4 言語で更新し、
    `npm run build` / `validate` / `count-files` / `test` を通して push。
 6. 保守文書（common-rules-document）を更新。
 

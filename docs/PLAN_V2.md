@@ -246,7 +246,7 @@ body.bold-mode { --doc-weight: 700; --doc-strong-weight: 900; --doc-heading-weig
 7. `ui/i18n.json`: 8 キー × 5 言語
 8. `docs/`: 本プラン・QA レポート・README / RELEASE_NOTES 更新
 9. 保守文書（private `common-rules-document`）更新
-10. サイト（`studio-rizi`）更新・リリース
+10. サイト（`yukiorita`）更新・リリース
 
 ---
 
@@ -276,7 +276,7 @@ body.bold-mode { --doc-weight: 700; --doc-strong-weight: 900; --doc-heading-weig
 3. 開発リポジトリ（private `md-viewer-pro-rust`）へ commit / push。
 4. 公開リポジトリ `oriyu90/MD-Viewer-Pro` の `v26-rust` へスナップショットを反映し、
    Release `v2.0.0`（Latest・prerelease ではない）を作成して DMG を添付。
-5. `studio-rizi` の `website/projects/md-viewer-pro/` を 4 言語で更新し、
+5. `yukiorita` の `website/projects/md-viewer-pro/` を 4 言語で更新し、
    `npm run build` / `npm run validate` / `npm run count-files` / `npm test` を通して push。
 6. 保守文書（`common-rules-document/md-viewer-pro-rust.md`）を更新して push。
 
